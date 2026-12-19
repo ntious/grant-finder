@@ -1,0 +1,114 @@
+# Grant Finder
+
+A personal dashboard for research grants in applied machine learning (cybersecurity, agriculture, finance, education and any new area you add). Every Monday it searches Grants.gov for new calls that match your keywords, saves them in your own Postgres database, and emails you what's new.
+
+- **Dashboard:** next deadlines, a 12-month deadline timeline, deadlines per month, opportunities by area and funder, your application pipeline, weekly finds, best fits and recent deadline changes.
+- **Grants:** search and filter, mark each grant Interested / Preparing / Submitted / Awarded / Declined / Not for me, keep notes, an internal deadline and collaborators, and add deadlines to your calendar.
+- **Pipeline:** the grants you're working on, by stage.
+- **Settings:** add research areas and keywords, pause or remove them, tune the search filters, add grants by hand, and see the search history.
+
+Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly search) and Supabase (Postgres database).
+
+## How it works
+
+```
+ GitHub Actions, every Monday           Supabase (Postgres)              GitHub Pages
+ scripts/weekly_search.py  ───────────▶ grants, grant_history,  ◀─────── index.html
+   1. reads your keywords                tracking, areas, keywords,        (you sign in;
+   2. asks Grants.gov's public API       settings, runs                     only your email
+   3. adds new grants, updates changed                                      is allowed)
+      deadlines, closes vanished ones
+   4. opens a GitHub issue → email
+```
+
+- The search is plain code, not AI: it sends each enabled keyword to the official Grants.gov search API (free, no key), keeps calls open to universities, and drops expired ones and titles without any of your filter words.
+- A grant is stored once, by its Grants.gov ID. Next week the job only adds IDs it hasn't seen, so nothing is duplicated. If a deadline or status changes, the database records the old and new value in `grant_history`.
+- Optional AI fit scoring: add an Anthropic API key and the job asks Claude to score each new grant 0–10 against your research profile, with a one-line reason. It costs cents a month; leave the key out to skip it.
+
+## Set it up (about 20 minutes, once)
+
+### 1. Create the database (Supabase)
+1. Sign up at https://supabase.com and create a new project (Free plan). Save the database password somewhere safe.
+2. Open **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and press **Run**.
+3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads your 5 research areas, 21 keywords, search settings and 19 hand-picked grants.
+
+### 2. Create your login
+1. **Authentication → Users → Add user → Create new user**: same email as in step 1.3, a strong password, and tick **Auto Confirm User**.
+2. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up". Only you can get in. Even if sign-ups were left on, the database lets in only the emails in `allowed_users`.
+
+### 3. Connect the website to the database
+In Supabase, **Project Settings → API Keys**, copy the **Project URL** and the **publishable** key (older projects call it the **anon** key). Put them in `assets/config.js`:
+
+```js
+window.GF_CONFIG = {
+  supabaseUrl: "https://YOUR-PROJECT.supabase.co",
+  supabaseAnonKey: "sb_publishable_... or eyJ..."
+};
+```
+
+This key is meant to be public; the database's security rules protect your data. **Never** put the secret / service_role key in this file.
+
+### 4. Put it on GitHub
+1. Move the three files in `setup/workflows/` into `.github/workflows/` (create that folder), then commit and push:
+   ```
+   mkdir -p .github/workflows
+   git mv setup/workflows/*.yml .github/workflows/
+   git commit -m "Add GitHub Actions workflows"
+   git push -u origin main
+   ```
+   (On Windows PowerShell: `mkdir .github\workflows -Force; git mv setup/workflows/deploy.yml setup/workflows/keepalive.yml setup/workflows/weekly.yml .github/workflows/`.) GitHub only runs workflows from `.github/workflows/`.
+2. **Settings → Secrets and variables → Actions → New repository secret**, add:
+   - `SUPABASE_URL`: your Project URL
+   - `SUPABASE_SERVICE_KEY`: the **secret** key (or legacy **service_role** key) from Project Settings → API Keys. The weekly job uses it to write to the database; it stays hidden in GitHub.
+   - *(optional)* `ANTHROPIC_API_KEY`: turns on AI fit scoring. You can also add a repository **variable** `ANTHROPIC_MODEL` to choose the model.
+3. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+4. **Actions → Weekly grant search → Run workflow** to run the first search now. It then runs every Monday at about 7:17 AM Eastern.
+
+Your site: `https://<your-github-username>.github.io/grant-finder/`
+
+### 5. Get the weekly email
+The job opens a GitHub issue listing new grants. GitHub emails you about new issues in your own repositories, as long as you're watching the repository (the default) and email notifications are on in GitHub settings.
+
+## Day to day
+- **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.
+- **Too much noise?** Settings → Search filters: a Grants.gov result is kept only if its title contains one of those words. Remove broad words like `data` to tighten it.
+- **Found a grant elsewhere?** Settings → "Add a grant by hand".
+- **Run the search now:** GitHub → Actions → Weekly grant search → Run workflow.
+
+## What it costs
+| Piece | Free allowance | This app uses |
+|---|---|---|
+| GitHub Actions | Free on public repos; 2,000 min/month on private repos | ~2 min a week |
+| GitHub Pages | Free for public repos | 1 small site |
+| Supabase Free | 500 MB database, 2 projects | well under 5 MB |
+| Grants.gov API | Free, no key | ~20 searches a week |
+| Claude API (optional) | Paid per use | a few cents a month |
+
+Supabase pauses free projects after about a week without activity. The Monday search and the Thursday **Keep database awake** workflow prevent that. If it ever pauses, nothing is lost: press Restore in the Supabase dashboard.
+
+## Try it without a database
+Leave `assets/config.js` empty and run, from this folder:
+```
+python -m http.server 8000
+```
+Open http://localhost:8000 to see the app in demo mode with sample data (names starting "Sample:" are invented). Changes aren't saved in demo mode.
+
+## Files
+| Path | What it is |
+|---|---|
+| `index.html`, `assets/app.js`, `assets/charts.js`, `assets/style.css` | The website |
+| `assets/data.js` | Talks to Supabase (or demo data) |
+| `assets/config.js` | Your Supabase URL and public key |
+| `assets/vendor/` | d3 (charts) and supabase-js, bundled so the site has no outside dependencies |
+| `supabase/schema.sql` | Tables, security rules, change-history trigger |
+| `supabase/seed.sql` | Your starting areas, keywords, settings and grants |
+| `scripts/weekly_search.py` | The weekly search (Python standard library only) |
+| `.github/workflows/` (starts in `setup/workflows/`) | Weekly search, keep-awake ping, site publishing |
+| `demo/demo-data.json` | Sample data for demo mode |
+
+## Security
+- Row-level security is on for every table: only signed-in users whose email is in `allowed_users` can read or change anything.
+- The secret key lives only in GitHub secrets and is used only by the weekly job.
+- If the repository is public, the code and your public key are visible, but your data is not.
+
+Always confirm deadlines on the funder's page and with your sponsored programs office, whose internal deadline is often 5–10 business days earlier.

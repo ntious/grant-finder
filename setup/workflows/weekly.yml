@@ -1,0 +1,41 @@
+name: Weekly grant search
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"   # Mondays 12:17 UTC = 7:17 AM US Eastern (8:17 in summer)
+  workflow_dispatch: {}      # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: grant-search
+  cancel-in-progress: false
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Search Grants.gov and update the database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: leave unset to skip AI scoring
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}           # optional
+        run: python scripts/weekly_search.py
+
+      - name: Email me the new grants (as a GitHub issue)
+        if: hashFiles('new_this_week.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "New grants found — week of $(date -u +'%b %d, %Y')" \
+            --body-file new_this_week.md

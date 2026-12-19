@@ -1,0 +1,26 @@
+name: Keep database awake
+
+# Supabase pauses free projects after about a week without activity.
+# The Monday search plus this Thursday check keeps yours awake.
+on:
+  schedule:
+    - cron: "41 15 * * 4"   # Thursdays 15:41 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one row
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          AUTH=()
+          case "$SUPABASE_SERVICE_KEY" in eyJ*) AUTH=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY");; esac
+          curl -sf "$SUPABASE_URL/rest/v1/runs?select=id&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" "${AUTH[@]}" > /dev/null
+          echo "Database is awake."

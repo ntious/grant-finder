@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grant Finder</title>
+<meta name="description" content="Track research grants for applied machine learning: deadlines, new calls each week, and your application pipeline.">
+<meta name="theme-color" content="#1f4f45">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231f4f45'/><path d='M9 22V10h9a4 4 0 0 1 0 8h-9' stroke='white' stroke-width='3' fill='none'/></svg>">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!-- Sign-in -->
+<section id="login" class="login" hidden>
+  <form id="login-form" class="login-card">
+    <h1>Grant Finder</h1>
+    <p class="muted">Sign in with the account you created in Supabase.</p>
+    <label>Email <input type="email" id="login-email" autocomplete="username" required></label>
+    <label>Password <input type="password" id="login-pass" autocomplete="current-password" required></label>
+    <button type="submit" class="btn primary">Sign in</button>
+    <p id="login-msg" class="msg" role="alert"></p>
+  </form>
+</section>
+
+<!-- App -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">G</span>
+        <div>
+          <div class="brand-name">Grant Finder</div>
+          <div class="brand-sub" id="last-run">—</div>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#dashboard" data-tab="dashboard">Dashboard</a>
+        <a href="#grants" data-tab="grants">Grants</a>
+        <a href="#pipeline" data-tab="pipeline">Pipeline</a>
+        <a href="#settings" data-tab="settings">Settings</a>
+      </nav>
+    </div>
+  </header>
+  <div id="demo-banner" class="banner" hidden>Demo mode: showing sample data, and changes aren't saved. Add your Supabase details to <code>assets/config.js</code> to use your own database.</div>
+  <div id="error-banner" class="banner bad" hidden></div>
+
+  <main class="wrap">
+    <!-- Dashboard -->
+    <section id="tab-dashboard" class="tab" hidden>
+      <h1 class="page-title">Your funding outlook</h1>
+      <p class="takeaway" id="takeaway">—</p>
+
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-num" id="k-open">–</span><span class="kpi-lbl">Open calls</span></div>
+        <div class="kpi"><span class="kpi-num bad" id="k-30">–</span><span class="kpi-lbl">Due in 30 days</span></div>
+        <div class="kpi"><span class="kpi-num" id="k-new">–</span><span class="kpi-lbl">New this week</span></div>
+        <div class="kpi"><span class="kpi-num" id="k-pipe">–</span><span class="kpi-lbl">In your pipeline</span></div>
+      </div>
+
+      <div class="grid">
+        <article class="card span-2">
+          <h2>Next deadlines</h2>
+          <p class="sub">The five soonest open calls you haven't ruled out.</p>
+          <ol class="countdown" id="countdown"></ol>
+        </article>
+
+        <article class="card span-2">
+          <h2>Deadline timeline, next 12 months</h2>
+          <p class="sub">Each dot is a deadline, by research area. Tap a dot for details.</p>
+          <div class="chart" id="ch-timeline"></div>
+        </article>
+
+        <article class="card">
+          <h2>Deadlines per month</h2>
+          <p class="sub">Open calls due in each of the next 12 months.</p>
+          <div class="chart" id="ch-months"></div>
+          <div class="legend" id="lg-months"></div>
+        </article>
+
+        <article class="card">
+          <h2>Your pipeline</h2>
+          <p class="sub">Grants you're tracking, by stage.</p>
+          <div class="chart" id="ch-funnel"></div>
+        </article>
+
+        <article class="card">
+          <h2>Opportunities by area</h2>
+          <p class="sub">Open, rolling and expected calls.</p>
+          <div class="chart" id="ch-areas"></div>
+        </article>
+
+        <article class="card">
+          <h2>Top funders</h2>
+          <p class="sub">Funders with the most open, rolling or expected calls.</p>
+          <div class="chart" id="ch-funders"></div>
+        </article>
+
+        <article class="card">
+          <h2>New grants found each week</h2>
+          <p class="sub">From the Monday Grants.gov search.</p>
+          <div class="chart" id="ch-weekly"></div>
+        </article>
+
+        <article class="card">
+          <h2>Best fits</h2>
+          <p class="sub">Highest fit scores among open and expected calls.</p>
+          <ol class="fits" id="best-fits"></ol>
+        </article>
+
+        <article class="card span-2">
+          <h2>Recent changes</h2>
+          <p class="sub">Deadlines that moved and calls that opened or closed.</p>
+          <ul class="changes" id="changes"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Grants -->
+    <section id="tab-grants" class="tab" hidden>
+      <h1 class="page-title">Grants</h1>
+      <div class="filters">
+        <input type="search" id="f-q" placeholder="Search title, funder, notes…" aria-label="Search grants">
+        <div class="chips" id="f-areas" role="group" aria-label="Research area"></div>
+        <div class="filter-row">
+          <label>Show
+            <select id="f-group">
+              <option value="active">Open, rolling and expected</option>
+              <option value="open">Open with a deadline</option>
+              <option value="rolling">Rolling</option>
+              <option value="watch">Expected / next cycle</option>
+              <option value="passed">Passed or closed</option>
+              <option value="all">Everything</option>
+            </select>
+          </label>
+          <label>Source
+            <select id="f-source">
+              <option value="">All</option>
+              <option value="curated">Hand-picked</option>
+              <option value="Grants.gov">Grants.gov search</option>
+            </select>
+          </label>
+          <label>Sort
+            <select id="f-sort">
+              <option value="deadline">Soonest deadline</option>
+              <option value="score">Best fit</option>
+              <option value="new">Newest found</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="f-hide" checked> Hide "Not for me"</label>
+        </div>
+        <p class="sub" id="f-count"></p>
+      </div>
+      <div class="list" id="grant-list"></div>
+    </section>
+
+    <!-- Pipeline -->
+    <section id="tab-pipeline" class="tab" hidden>
+      <h1 class="page-title">Pipeline</h1>
+      <p class="sub">Grants you've marked from the Grants tab. Change a stage, add notes, and set your own internal deadline.</p>
+      <div class="board" id="board"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="tab" hidden>
+      <h1 class="page-title">Settings</h1>
+
+      <article class="card">
+        <h2>Research areas and keywords</h2>
+        <p class="sub">The Monday search sends each enabled keyword to Grants.gov. Add a new area any time; it's searched from the next run.</p>
+        <form id="add-area" class="inline-form">
+          <input id="new-area" placeholder="New area, e.g. Health informatics" required>
+          <button class="btn primary" type="submit">Add area</button>
+        </form>
+        <div id="areas-editor" class="areas-editor"></div>
+      </article>
+
+      <article class="card">
+        <h2>Research profile</h2>
+        <p class="sub">Used only if you turn on AI fit scoring (an Anthropic API key in GitHub secrets). Describe your work and eligibility in a few sentences.</p>
+        <textarea id="profile" rows="4"></textarea>
+        <div class="row-end"><button class="btn" id="save-profile">Save profile</button><span class="saved" id="profile-saved"></span></div>
+      </article>
+
+      <article class="card">
+        <h2>Search filters</h2>
+        <p class="sub">A Grants.gov result is kept only if its title contains at least one of these words or phrases. One per line.</p>
+        <textarea id="title-words" rows="6"></textarea>
+        <label class="field">Eligibility codes <input id="elig" placeholder="06|20|25"></label>
+        <p class="sub">06 = public universities, 20 = private universities, 25 = others (common on NSF calls). Separate with |.</p>
+        <div class="row-end"><button class="btn" id="save-filters">Save filters</button><span class="saved" id="filters-saved"></span></div>
+      </article>
+
+      <article class="card">
+        <h2>Add a grant by hand</h2>
+        <p class="sub">For calls you hear about elsewhere: industry awards, foundations, internal seed grants.</p>
+        <form id="add-grant" class="grant-form">
+          <label class="field wide">Name <input name="name" required></label>
+          <label class="field">Funder <input name="funder" required></label>
+          <label class="field">Funder type
+            <select name="funder_type"><option>Federal</option><option>Industry</option><option>Foundation</option><option>International</option><option>Other</option></select>
+          </label>
+          <label class="field">Area <select name="area" id="add-grant-area"></select></label>
+          <label class="field">Status
+            <select name="status"><option>Open</option><option>Rolling</option><option>Expected</option><option>Next cycle</option></select>
+          </label>
+          <label class="field">Deadline <input type="date" name="deadline"></label>
+          <label class="field">Award <input name="award" placeholder="e.g. Up to $500K"></label>
+          <label class="field">Fit
+            <select name="fit"><option>High</option><option selected>Medium</option><option>Low</option></select>
+          </label>
+          <label class="field wide">Link <input type="url" name="link" placeholder="https://"></label>
+          <label class="field wide">Notes on eligibility <textarea name="eligibility" rows="2"></textarea></label>
+          <div class="row-end wide"><button class="btn primary" type="submit">Add grant</button><span class="saved" id="grant-saved"></span></div>
+        </form>
+      </article>
+
+      <article class="card">
+        <h2>Search history</h2>
+        <p class="sub">The last weekly runs.</p>
+        <div class="table-wrap"><table class="runs"><thead><tr><th>Date</th><th>Keywords</th><th>Results</th><th>New</th><th>Updated</th><th>Status</th></tr></thead><tbody id="runs-body"></tbody></table></div>
+      </article>
+
+      <div class="row-end"><span class="muted" id="who"></span><button class="btn" id="sign-out">Sign out</button></div>
+    </section>
+  </main>
+  <footer class="wrap foot">Data from Grants.gov and funder websites. Always confirm deadlines with the funder and your sponsored programs office.</footer>
+</div>
+
+<div id="loading" class="loading">Loading…</div>
+
+<script src="assets/vendor/d3.min.js"></script>
+<script src="assets/vendor/supabase.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/charts.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
