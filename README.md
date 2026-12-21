@@ -69,6 +69,30 @@ Your site: `https://<your-github-username>.github.io/grant-finder/`
 ### 5. Get the weekly email
 The job opens a GitHub issue listing new grants. GitHub emails you about new issues in your own repositories, as long as you're watching the repository (the default) and email notifications are on in GitHub settings.
 
+## Weekly email digest (free)
+Every Monday, after the search, you can get one email with: grants due in the next 30 days, your best fits, new grants this week, and pipeline items due in the next 3 weeks.
+
+1. **Update the workflow:** copy `setup/workflows/weekly.yml` over `.github/workflows/weekly.yml`, then commit and push. (GitHub only runs files in `.github/workflows/`.)
+2. **Get a free Resend key:** sign up at https://resend.com **with the same email address the digest should go to**, then API Keys → Create API key. Without your own domain, Resend's test sender (`onboarding@resend.dev`) delivers only to your account's own address, which is all you need here.
+3. **Add GitHub secrets** (Settings → Secrets and variables → Actions):
+   - `DIGEST_TO`: the address to send to. It's a secret so it stays out of this public repository.
+   - `RESEND_API_KEY`: the key from step 2.
+4. Actions → Weekly grant search → Run workflow, to get the first digest now.
+
+Prefer Gmail? Instead of `RESEND_API_KEY`, add `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `587`, `SMTP_USER` = your Gmail address and `SMTP_PASSWORD` = a Gmail **app password** (Google Account → Security → 2-Step Verification → App passwords).
+
+When the digest is set up, the GitHub-issue notice is turned off so you don't get two emails. Preview the email locally with `python scripts/send_digest.py --preview digest.html` (needs the Supabase environment variables).
+
+## AI fit scoring with your university's AI (optional)
+The weekly search can score each new grant 0–10 against your research profile (Settings → Research profile) using any OpenAI-compatible API, including a university AI gateway or an Azure OpenAI deployment. Only public grant details and your profile are sent.
+
+Add these in Settings → Secrets and variables → Actions:
+- Secret `AI_BASE_URL`: the API's base URL, for example `https://your-gateway.example.edu/v1`, or for Azure OpenAI `https://NAME.openai.azure.com/openai/deployments/DEPLOYMENT?api-version=2024-10-21`
+- Secret `AI_API_KEY`: your key
+- Variable (Variables tab) `AI_MODEL`: the model or deployment name
+
+The API must be reachable from the internet: GitHub's servers can't use a campus-only network or VPN. Check your university's AI and data policies before connecting it. Anthropic's API also works: set `ANTHROPIC_API_KEY` instead.
+
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.
 - **Too much noise?** Settings → Search filters: a Grants.gov result is kept only if its title contains one of those words. Remove broad words like `data` to tighten it.

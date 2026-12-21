@@ -6,12 +6,13 @@
 3. Adds grants it has never seen, updates ones whose deadline/status changed
    (the database keeps a history of those changes), and marks grants that
    disappeared from Grants.gov as Closed.
-4. Optional: if ANTHROPIC_API_KEY is set, asks Claude to score how well each
-   unscored grant fits your research profile (0-10, with a one-line reason).
+4. Optional: if an AI service is configured (your university's OpenAI-compatible
+   API via AI_BASE_URL/AI_API_KEY/AI_MODEL, or ANTHROPIC_API_KEY), scores how well
+   each unscored grant fits your research profile (0-10, with a one-line reason).
 5. Records the run and writes new_this_week.md for the GitHub issue email.
 
 Environment: SUPABASE_URL, SUPABASE_SERVICE_KEY (required);
-             ANTHROPIC_API_KEY, ANTHROPIC_MODEL (optional).
+             AI_BASE_URL, AI_API_KEY, AI_MODEL or ANTHROPIC_API_KEY, ANTHROPIC_MODEL (optional).
 Standard library only.
 """
 import json
@@ -94,14 +95,48 @@ def relevant(title, words):
 
 
 # ───────────────────────── Optional AI fit scoring ─────────────────────────
+# Two kinds of AI service work:
+#   * Any OpenAI-compatible API, such as a university AI gateway:
+#       AI_BASE_URL (e.g. https://ai.example.edu/v1), AI_API_KEY, AI_MODEL
+#   * Anthropic's API: ANTHROPIC_API_KEY (and optionally ANTHROPIC_MODEL)
+# If neither is set, scoring is skipped.
+def ai_configured():
+    return bool((os.environ.get("AI_BASE_URL") and os.environ.get("AI_MODEL")) or os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def _ask_ai(prompt):
+    base = (os.environ.get("AI_BASE_URL") or "").rstrip("/")
+    if base:
+        headers = {"content-type": "application/json"}
+        if os.environ.get("AI_API_KEY"):
+            headers["authorization"] = f"Bearer {os.environ['AI_API_KEY']}"
+            if "azure" in base.lower():  # Azure OpenAI (e.g. a university's private GPT) uses an api-key header
+                headers["api-key"] = os.environ["AI_API_KEY"]
+        path, _, query = base.partition("?")  # keep ?api-version=... for Azure
+        path = path.rstrip("/")
+        url = (path if path.endswith("/chat/completions") else path + "/chat/completions") + (f"?{query}" if query else "")
+        req = urllib.request.Request(url, data=json.dumps({
+            "model": os.environ["AI_MODEL"], "temperature": 0, "max_tokens": 1500,
+            "messages": [{"role": "user", "content": prompt}],
+        }).encode(), headers=headers)
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.load(r)["choices"][0]["message"]["content"]
+    req = urllib.request.Request(ANTHROPIC, data=json.dumps({
+        "model": os.environ.get("ANTHROPIC_MODEL") or "claude-haiku-5-5", "max_tokens": 1500,
+        "messages": [{"role": "user", "content": prompt}],
+    }).encode(), headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
+                          "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return "".join(c.get("text", "") for c in json.load(r).get("content", []))
+
+
 def ai_score(grants, profile):
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key or not grants:
+    if not ai_configured() or not grants:
         return {}
-    model = os.environ.get("ANTHROPIC_MODEL") or "claude-haiku-5-5"
     out = {}
     for i in range(0, len(grants), 10):
         batch = grants[i:i + 10]
+        ids = {g["id"] for g in batch}
         listing = "\n".join(
             f'- id: {g["id"]} | title: {g["name"]} | funder: {g.get("funder") or ""} | area: {g.get("area") or ""}'
             f' | notes: {(g.get("eligibility") or "")[:300]}' for g in batch)
@@ -111,17 +146,12 @@ def ai_score(grants, profile):
             "For each grant below, score from 0 to 10 how well it fits the profile and eligibility "
             "(10 = directly on topic and eligible; 0 = unrelated or ineligible), and give one short reason "
             "(max 20 words). Reply with only a JSON array of objects with keys id, score, reason.\n\n" + listing)
-        req = urllib.request.Request(ANTHROPIC, data=json.dumps({
-            "model": model, "max_tokens": 1500,
-            "messages": [{"role": "user", "content": prompt}],
-        }).encode(), headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                text = "".join(c.get("text", "") for c in json.load(r).get("content", []))
+            text = _ask_ai(prompt)
             arr = json.loads(text[text.find("["): text.rfind("]") + 1])
             for item in arr:
                 s = int(item.get("score"))
-                if item.get("id") in {g["id"] for g in batch} and 0 <= s <= 10:
+                if item.get("id") in ids and 0 <= s <= 10:
                     out[item["id"]] = (s, str(item.get("reason", ""))[:300])
         except Exception as e:
             print(f"  ! AI scoring batch failed: {e}", file=sys.stderr)
@@ -203,7 +233,7 @@ def main():
        {"status": "Closed"}, prefer="return=minimal")
 
     scored = 0
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if ai_configured():
         todo = sb("GET", "grants", {"select": "id,name,funder,area,eligibility", "ai_score": "is.null",
                                     "status": "neq.Closed", "order": "first_seen.desc", "limit": AI_MAX_PER_RUN})
         for gid, (score, reason) in ai_score(todo, settings.get("research_profile", "")).items():
@@ -215,7 +245,8 @@ def main():
         "new_grants": len(new), "updated": updated, "scored": scored, "ok": True,
         "errors": "; ".join(errors) or None})
 
-    if new and existing:  # the very first run finds everything; don't email about that
+    # GitHub-issue notice, used only when the digest email is not set up (DIGEST_TO).
+    if new and existing and not os.environ.get("DIGEST_TO"):  # skip the very first run, when everything is new
         lines = [f"{len(new)} new grant(s) found this week:\n"]
         for g in sorted(new, key=lambda g: g["deadline"] or "9999"):
             lines.append(f"- **{g['name']}** — {g['funder']} · {g['area']} · due {g['deadline'] or 'TBA'}\n  {g['link']}")
