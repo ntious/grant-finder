@@ -5,6 +5,6 @@
 //
 // Leave both empty to run in demo mode with sample data.
 window.GF_CONFIG = {
-  supabaseUrl: "",       // e.g. "https://abcdefghijkl.supabase.co"
+  supabaseUrl: "https://arrhouvkytzlgszqbbbn.supabase.co",       // e.g. "https://abcdefghijkl.supabase.co"
   supabaseAnonKey: "sb_publishable_LFUBuIAn94-qUwRplfBpHw_o6VWpV6e"    // e.g. "eyJhbGciOi..."
 };
