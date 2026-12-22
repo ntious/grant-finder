@@ -31,7 +31,7 @@ Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly se
 1. Sign up at https://supabase.com and create a new project (Free plan). Save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and press **Run**.
 3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads 5 research areas, 21 keywords, search settings and 19 hand-picked grants, with their application steps. **Don't commit the edited file**: the repository is public.
-4. Run the files in `supabase/migrations/` the same way, in number order: `002_application_steps.sql`, `003_readiness.sql`, `004_step_completion.sql`.
+4. Run the files in `supabase/migrations/` the same way, in number order: `002_application_steps.sql`, `003_readiness.sql`, `004_step_completion.sql`, `005_link_checks.sql`.
 
 ### 2. Create your login
 1. **Authentication → Users → Add user → Create new user**: same email as in step 1.3, a strong password, and tick **Auto Confirm User**.
@@ -101,6 +101,7 @@ A high fit score doesn't mean you can apply. The dashboard puts readiness first:
 - **Date pending:** if a deadline is being revised (an amendment, "dates to be announced"), press *Mark date pending* on the grant. The countdown becomes "Date pending" and the grant leaves Actionable now until you press *Date confirmed*. Grants.gov forecasts are marked "est." and are never actionable.
 - **Eligibility:** fill in Settings → Eligibility (rank, tenure status, year tenured). Grants with rules the app can check, such as NSF CAREER (untenured only) and DARPA YFA (tenure-track or tenured within 3 years), are marked Eligible or Not eligible. Without your profile they say "Check eligibility".
 - **Last verified:** hand-picked grants show when they were last checked against the official call. After 30 days they appear under **Needs checking**; press *Mark verified today* after you recheck. Grants.gov results show when the weekly search last saw them.
+- **Link check:** every week the search opens each hand-picked grant's funder link. A link that's broken or now redirects somewhere else appears under Needs checking (some sites block automatic checks; those are noted on the card instead).
 - **Needs checking** collects what to confirm: pending dates, steps whose "required" status is unclear, eligibility, stale records, and calls due within 30 days with no submission time recorded.
 
 ## Application steps and missed deadlines
@@ -111,7 +112,7 @@ Many calls have a step before the final deadline: a letter of intent, a prelimin
 - The weekly search reads the full text of each new Grants.gov call and flags any mention of a letter of intent, pre-proposal, executive summary or white paper. With AI scoring set up, it also pulls out those steps' dates.
 - Add or fix steps yourself: open **Notes** on any grant → *Application steps* → Add step → Save notes.
 
-**Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, 003, 004), in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
+**Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, 003, 004, 005), in Supabase's SQL Editor. Run each one only once. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
 
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.

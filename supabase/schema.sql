@@ -71,6 +71,8 @@ create table if not exists public.grants (
   deadline_time text,                          -- e.g. "5:00 p.m. submitting organization's local time"
   date_status  text not null default 'confirmed' check (date_status in ('confirmed','pending','estimated')),
   eligibility_rules jsonb not null default '{}'::jsonb,
+  link_status  text,                          -- weekly check of hand-picked links
+  link_checked_at timestamptz,
   first_seen   date not null default current_date,
   last_seen    date not null default current_date,
   created_at   timestamptz not null default now(),

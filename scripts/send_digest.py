@@ -144,6 +144,11 @@ def prepare(grants, tracking, settings, today):
             checks.append(g["steps_note"])
         if g["elig"] == "check" and grp != "missed":
             checks.append("Eligibility: " + g["elig_reason"] + ".")
+        ls = g.get("link_status") or ""
+        if ls.startswith("redirected:"):
+            checks.append(f"Funder link now redirects to {ls[11:]}. Check that page still describes this call.")
+        elif ls.startswith("broken:"):
+            checks.append(f"Funder link is broken (HTTP {ls[7:]}). Find the call's new page.")
         if active and g.get("source") != "Grants.gov" and g["verified"] and (today - date.fromisoformat(str(g["verified"])[:10])).days > STALE_DAYS:
             checks.append(f"Not verified since {fmt_date(g['verified'])}.")
         g["checks"] = checks if (active or grp == "missed") and not g["ruled_out"] else []

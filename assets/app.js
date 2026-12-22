@@ -122,6 +122,9 @@
     if (g.unsure.length) { const m = g.unsure[g.unsure.length - 1]; out.push(`${m.label} was due ${fmtD(m.date)}: check whether it was required.`); }
     if (g.steps_note && /mentions/i.test(g.steps_note) && !(g.milestones && g.milestones.length)) out.push(g.steps_note);
     if (g.elig.state === 'check' && g.group !== 'missed') out.push('Eligibility: ' + g.elig.reason);
+    const ls = g.link_status || '';
+    if (ls.startsWith('redirected:')) out.push(`Funder link now redirects to ${ls.slice(11)}. Check that page still describes this call.`);
+    else if (ls.startsWith('broken:')) out.push(`Funder link is broken (HTTP ${ls.slice(7)}). Find the call's new page.`);
     const v = g.verified;
     if (g.source !== 'Grants.gov' && v && (TODAY - parseD(v.date)) / 86400000 > STALE_DAYS && isActive(g)) out.push(`Not verified since ${fmtD(v.date)}. Recheck the funder page.`);
     if (!g.deadline_time && g.next && g.next.required !== false && g.actionDays != null && g.actionDays <= 30) out.push('Submission time and time zone not recorded. Check the call.');
@@ -345,6 +348,7 @@
     if (g.verified) {
       const stale = g.source !== 'Grants.gov' && (TODAY - parseD(g.verified.date)) / 86400000 > STALE_DAYS;
       const vp = el('p', 'g-verified' + (stale ? ' stale' : ''), `${g.verified.label} ${fmtD(g.verified.date)}` + (stale ? ' · recheck the funder page' : ''));
+      if ((g.link_status || '').startsWith('unverified:')) vp.append(' · link not checkable automatically');
       if (g.source !== 'Grants.gov' && D.live !== undefined) {
         const vb = el('button', 'linkish', 'Mark verified today'); vb.type = 'button';
         vb.addEventListener('click', async () => { if (await attempt(() => D.updateGrant(g.id, { verified_at: new Date().toISOString().slice(0, 10) }))) await refresh(); });

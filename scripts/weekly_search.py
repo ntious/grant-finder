@@ -267,6 +267,45 @@ def check_steps(today):
     return len(todo), flagged
 
 
+
+# ───────────────────────── Hand-picked link check ─────────────────────────
+# Funder pages move. Each week, open every hand-picked grant's link and record what
+# happened, so a dead or redirected link shows up under "Needs checking".
+LINK_RECHECK_DAYS = 7
+
+
+def check_link(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (grant-finder link check)"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            final = r.geturl()
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 405, 429, 503):
+            return f"unverified:{e.code}"   # site blocks automated checks: open it by hand
+        return f"broken:{e.code}"
+    except Exception as e:
+        return f"unverified:{type(e).__name__}"
+    norm = lambda u: u.lower().split("#")[0].split("?")[0].rstrip("/").replace("://www.", "://")
+    return "ok" if norm(final) == norm(url) else f"redirected:{final}"
+
+
+def check_links():
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=LINK_RECHECK_DAYS)).isoformat()
+    rows = sb("GET", "grants", {"select": "id,link,link_checked_at", "source": "neq.Grants.gov", "status": "neq.Closed"})
+    flagged = 0
+    for g in rows:
+        if not g.get("link") or not str(g["link"]).startswith(("http://", "https://")):
+            continue
+        if g.get("link_checked_at") and g["link_checked_at"] > cutoff:
+            continue
+        status = check_link(g["link"])
+        flagged += status != "ok"
+        sb("PATCH", "grants", {"id": f"eq.{g['id']}"},
+           {"link_status": status, "link_checked_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
+        time.sleep(0.3)
+    return flagged
+
+
 # ───────────────────────── Main ─────────────────────────
 def main():
     today = date.today().isoformat()
@@ -347,6 +386,11 @@ def main():
     sb("PATCH", "grants", {"source": "eq.Grants.gov", "last_seen": f"lt.{cutoff}", "status": "neq.Closed"},
        {"status": "Closed"}, prefer="return=minimal")
 
+    try:
+        bad_links = check_links()
+        print(f"Hand-picked links needing a look: {bad_links}")
+    except Exception as e:  # never let the link check stop the weekly search
+        errors.append(f"link check: {e}")
     checked, flagged = check_steps(date.today())
     print(f"Read {checked} call texts; {flagged} mention an earlier step.")
 

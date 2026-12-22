@@ -228,7 +228,8 @@
    "eligibility_rules": {
     "max_years_since_tenure": 3
    },
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-techaccess-r2",
@@ -266,7 +267,8 @@
    "eligibility_rules": {
     "team_not_individual": true
    },
-   "date_status": "pending"
+   "date_status": "pending",
+   "link_status": null
   },
   {
    "id": "nsf-cici",
@@ -290,7 +292,8 @@
    "verified_at": "2026-12-21",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-satc",
@@ -314,7 +317,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-cyberai-sfs",
@@ -338,7 +342,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-expeditions",
@@ -374,7 +379,8 @@
    "verified_at": "2026-12-21",
    "deadline_time": "5:00 p.m. submitting organization's local time",
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-career",
@@ -400,7 +406,8 @@
    "eligibility_rules": {
     "tenure_track_only": true
    },
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-ai-datasets",
@@ -431,7 +438,8 @@
    "verified_at": "2026-12-21",
    "deadline_time": "5:00 p.m. submitting organization's local time",
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "army-arl-baa",
@@ -455,7 +463,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-cise-core",
@@ -485,7 +494,8 @@
    "verified_at": "2026-12-21",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "nsf-stem-k12",
@@ -509,7 +519,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "usda-afri-dsfas",
@@ -533,7 +544,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "ies-305a",
@@ -557,7 +569,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "army-ai2c-baa",
@@ -581,7 +594,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "amazon-ara",
@@ -605,7 +619,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "google-gara",
@@ -629,7 +644,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "jpm-ai-awards",
@@ -641,19 +657,20 @@
    "status": "Next cycle",
    "deadline": null,
    "award": "Not published",
-   "eligibility": "No open public call found; supports faculty AI research relevant to financial services.",
-   "link": "https://jpmorgan.com/global/technology/ai/awards",
-   "fit": "Medium",
-   "ai_score": 6,
+   "eligibility": "J.P. Morgan describes annual awards for partnerships with university faculty, but its page lists no open call, deadline, eligibility or application process (checked Dec 21, 2026). Not something you can apply to directly; ask your research office whether UC has a J.P. Morgan contact.",
+   "link": "https://www.jpmorgan.com/technology/artificial-intelligence/research-awards",
+   "fit": "Low",
+   "ai_score": 3,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null,
-   "verified_at": "2026-12-18",
+   "steps_note": "No public application process found.",
+   "verified_at": "2026-12-21",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gates-gc-ai",
@@ -677,7 +694,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "spencer",
@@ -701,7 +719,8 @@
    "verified_at": "2026-12-18",
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo0",
@@ -725,7 +744,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo1",
@@ -761,7 +781,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo2",
@@ -785,7 +806,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo3",
@@ -809,7 +831,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": "broken:404"
   },
   {
    "id": "gg-demo4",
@@ -833,7 +856,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo5",
@@ -857,7 +881,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "pending"
+   "date_status": "pending",
+   "link_status": null
   },
   {
    "id": "gg-demo6",
@@ -881,7 +906,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo7",
@@ -905,7 +931,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "confirmed"
+   "date_status": "confirmed",
+   "link_status": null
   },
   {
    "id": "gg-demo8",
@@ -929,7 +956,8 @@
    "verified_at": null,
    "deadline_time": null,
    "eligibility_rules": {},
-   "date_status": "estimated"
+   "date_status": "estimated",
+   "link_status": null
   }
  ],
  "tracking": [
