@@ -279,7 +279,7 @@ def main():
     words = [w.lower() for w in settings.get("title_must_match_any", [])]
     print(f"{len(plan)} keywords across {len(areas)} areas")
 
-    existing = {g["id"]: g for g in sb_all("grants", {"select": "id,deadline,status,name,funder,link"})}
+    existing = {g["id"]: g for g in sb_all("grants", {"select": "id,source,deadline,status,name,funder,link,date_status"})}
 
     found, hits_total, failed = {}, 0, 0
     for area, kw in plan:
@@ -310,6 +310,7 @@ def main():
                 "eligibility": f'Found on Grants.gov by the keyword "{kw}". Check eligibility and scope before applying.',
                 "link": f"https://www.grants.gov/search-results-detail/{h.get('id')}",
                 "fit": "Auto", "matched_keyword": kw,
+                "date_status": "estimated" if forecast else "confirmed",
                 "first_seen": today, "last_seen": today,
             }
         time.sleep(0.4)
@@ -329,7 +330,12 @@ def main():
         old = existing.get(gid)
         if not old:
             continue
-        changes = {k: g[k] for k in ("deadline", "status", "name", "funder", "link") if (old.get(k) or None) != (g[k] or None)}
+        if old.get("source") not in (None, "Grants.gov"):
+            continue  # never overwrite a hand-picked grant
+        keys = ("deadline", "status", "name", "funder", "link", "date_status")
+        if old.get("date_status") == "pending" and g["deadline"] == old.get("deadline"):
+            keys = keys[:-1]  # you marked the date pending and Grants.gov hasn't changed it: keep your flag
+        changes = {k: g[k] for k in keys if (old.get(k) or None) != (g[k] or None)}
         if changes:
             sb("PATCH", "grants", {"id": f"eq.{gid}"}, changes, prefer="return=minimal")
             updated += 1

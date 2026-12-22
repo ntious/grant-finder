@@ -30,7 +30,8 @@ Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly se
 ### 1. Create the database (Supabase)
 1. Sign up at https://supabase.com and create a new project (Free plan). Save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and press **Run**.
-3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads your 5 research areas, 21 keywords, search settings and 19 hand-picked grants.
+3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads 5 research areas, 21 keywords, search settings and 19 hand-picked grants, with their application steps. **Don't commit the edited file**: the repository is public.
+4. Run `supabase/migrations/002_application_steps.sql`, then `supabase/migrations/003_readiness.sql`, the same way.
 
 ### 2. Create your login
 1. **Authentication → Users → Add user → Create new user**: same email as in step 1.3, a strong password, and tick **Auto Confirm User**.
@@ -70,7 +71,7 @@ Your site: `https://<your-github-username>.github.io/grant-finder/`
 The job opens a GitHub issue listing new grants. GitHub emails you about new issues in your own repositories, as long as you're watching the repository (the default) and email notifications are on in GitHub settings.
 
 ## Weekly email digest (free)
-Every Monday, after the search, you can get one email with: grants due in the next 30 days, your best fits, new grants this week, and pipeline items due in the next 3 weeks.
+Every Monday, after the search, you can get one email laid out as a decision list: **1. Act on these** (up to 5 calls you can still apply to, next required step first), **2. What changed** (deadlines that moved, calls that opened or closed, new finds), **3. Needs checking**, and **4. Your pipeline** (stage and next date). Your private notes are **not** included. To include them, add a repository variable `DIGEST_INCLUDE_NOTES` = `true` and the line `DIGEST_INCLUDE_NOTES: ${{ vars.DIGEST_INCLUDE_NOTES }}` under the email step's `env` in `.github/workflows/weekly.yml`.
 
 1. **Update the workflow:** copy `setup/workflows/weekly.yml` over `.github/workflows/weekly.yml`, then commit and push. (GitHub only runs files in `.github/workflows/`.)
 2. **Get a free Resend key:** sign up at https://resend.com **with the same email address the digest should go to**, then API Keys → Create API key. Without your own domain, Resend's test sender (`onboarding@resend.dev`) delivers only to your account's own address, which is all you need here.
@@ -81,7 +82,7 @@ Every Monday, after the search, you can get one email with: grants due in the ne
 
 Prefer Gmail? Instead of `RESEND_API_KEY`, add `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `587`, `SMTP_USER` = your Gmail address and `SMTP_PASSWORD` = a Gmail **app password** (Google Account → Security → 2-Step Verification → App passwords).
 
-When the digest is set up, the GitHub-issue notice is turned off so you don't get two emails. Preview the email locally with `python scripts/send_digest.py --preview digest.html` (needs the Supabase environment variables).
+When the digest is set up, the GitHub-issue notice is turned off so you don't get two emails. Preview the email without sending anything: `python scripts/send_digest.py --preview digest.html` uses the **sample data** in `demo/`, never your database. Add `--live` to preview with your own data (needs the Supabase environment variables).
 
 ## AI fit scoring with your university's AI (optional)
 The weekly search can score each new grant 0–10 against your research profile (Settings → Research profile) using any OpenAI-compatible API, including a university AI gateway or an Azure OpenAI deployment. Only public grant details and your profile are sent.
@@ -93,6 +94,15 @@ Add these in Settings → Secrets and variables → Actions:
 
 The API must be reachable from the internet: GitHub's servers can't use a campus-only network or VPN. Check your university's AI and data policies before connecting it. Anthropic's API also works: set `ANTHROPIC_API_KEY` instead.
 
+## Ready to apply vs. good fit
+A high fit score doesn't mean you can apply. The dashboard puts readiness first:
+
+- **Actionable now** lists only calls you can still apply to: no required step missed, not ruled out by your eligibility, date confirmed, and not one you marked "Not for me". It's sorted by the next *required* step, then by fit. Each entry shows that step's date and submission time (for example "5:00 p.m. submitting organization's local time"), the funder link, your eligibility, and when the record was last verified.
+- **Date pending:** if a deadline is being revised (an amendment, "dates to be announced"), press *Mark date pending* on the grant. The countdown becomes "Date pending" and the grant leaves Actionable now until you press *Date confirmed*. Grants.gov forecasts are marked "est." and are never actionable.
+- **Eligibility:** fill in Settings → Eligibility (rank, tenure status, year tenured). Grants with rules the app can check, such as NSF CAREER (untenured only) and DARPA YFA (tenure-track or tenured within 3 years), are marked Eligible or Not eligible. Without your profile they say "Check eligibility".
+- **Last verified:** hand-picked grants show when they were last checked against the official call. After 30 days they appear under **Needs checking**; press *Mark verified today* after you recheck. Grants.gov results show when the weekly search last saw them.
+- **Needs checking** collects what to confirm: pending dates, steps whose "required" status is unclear, eligibility, stale records, and calls due within 30 days with no submission time recorded.
+
 ## Application steps and missed deadlines
 Many calls have a step before the final deadline: a letter of intent, a preliminary proposal, an executive summary or a white paper. If a required one has passed, you usually can't apply that cycle, even though the final deadline is still ahead.
 
@@ -101,7 +111,7 @@ Many calls have a step before the final deadline: a letter of intent, a prelimin
 - The weekly search reads the full text of each new Grants.gov call and flags any mention of a letter of intent, pre-proposal, executive summary or white paper. With AI scoring set up, it also pulls out those steps' dates.
 - Add or fix steps yourself: open **Notes** on any grant → *Application steps* → Add step → Save notes.
 
-**Updating an existing database:** run `supabase/migrations/002_application_steps.sql` once in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
+**Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, then 003), in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
 
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.
@@ -137,8 +147,26 @@ Open http://localhost:8000 to see the app in demo mode with sample data (names s
 | `supabase/schema.sql` | Tables, security rules, change-history trigger |
 | `supabase/seed.sql` | Your starting areas, keywords, settings and grants |
 | `scripts/weekly_search.py` | The weekly search (Python standard library only) |
+| `scripts/send_digest.py` | The Monday decision email (`--preview` shows it with sample data) |
+| `scripts/check_access.py` | Checks what a signed-out visitor can read from your database |
+| `supabase/migrations/` | Updates for an existing database, run in number order |
 | `.github/workflows/` (starts in `setup/workflows/`) | Weekly search, keep-awake ping, site publishing |
 | `demo/demo-data.json` | Sample data for demo mode |
+
+## What's public and what's private
+This repository is public so others can reuse the code. Your personal workspace is not in it.
+
+| Public (in this repo) | Private (only you, after signing in) |
+|---|---|
+| The website and weekly-job code | Your pipeline: stages, notes, internal deadlines, collaborators |
+| Sample data for demo mode (`demo/`) | Your keywords, eligibility and research profile |
+| The starter list of public grant calls (`supabase/seed.sql`) | Everything the weekly search stores, and its history |
+| Your Supabase URL and **publishable** key (`assets/config.js`), which are designed to be public | Your login and the `allowed_users` list |
+| | Keys and your email address (GitHub secrets only, never in files) |
+
+**Check it yourself any time:** `python scripts/check_access.py` reads your database exactly as a signed-out visitor would, using only the public URL and key. Every table should say "private" and sign-ups "off". It only reads.
+
+Keep it that way: never commit a file with your email, a secret key or exported data. Put your real email only in Supabase's SQL Editor and in GitHub secrets. If you'd rather keep the code private too, make the repository private; private repositories use your GitHub Actions minutes, and GitHub Pages on a private repository needs a paid plan.
 
 ## Security
 - Row-level security is on for every table: only signed-in users whose email is in `allowed_users` can read or change anything.

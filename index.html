@@ -53,16 +53,22 @@
 
       <div class="kpis">
         <div class="kpi"><span class="kpi-num" id="k-open">–</span><span class="kpi-lbl">Open calls</span></div>
-        <div class="kpi"><span class="kpi-num bad" id="k-30">–</span><span class="kpi-lbl">Due in 30 days</span></div>
+        <div class="kpi"><span class="kpi-num bad" id="k-30">–</span><span class="kpi-lbl">Act within 30 days</span></div>
         <div class="kpi"><span class="kpi-num" id="k-new">–</span><span class="kpi-lbl">New this week</span></div>
         <div class="kpi"><span class="kpi-num" id="k-pipe">–</span><span class="kpi-lbl">In your pipeline</span></div>
       </div>
 
       <div class="grid">
         <article class="card span-2">
-          <h2>Next deadlines</h2>
-          <p class="sub">The five soonest open calls you haven't ruled out.</p>
+          <h2>Actionable now</h2>
+          <p class="sub">Calls you can still apply to: no required step missed, not ruled out by your eligibility, date confirmed. Sorted by the next required step, then fit.</p>
           <ol class="countdown" id="countdown"></ol>
+        </article>
+
+        <article class="card span-2" id="needs-check-card">
+          <h2>Needs checking</h2>
+          <p class="sub">Dates being revised, steps or eligibility to confirm, and records not verified in 30 days.</p>
+          <ul class="needs-check" id="needs-check"></ul>
         </article>
 
         <article class="card span-2">
@@ -126,6 +132,7 @@
           <label>Show
             <select id="f-group">
               <option value="active">Open, rolling and expected</option>
+              <option value="actionable">Actionable now</option>
               <option value="open">Open with a deadline</option>
               <option value="rolling">Rolling</option>
               <option value="watch">Expected / next cycle</option>
@@ -173,6 +180,24 @@
           <button class="btn primary" type="submit">Add area</button>
         </form>
         <div id="areas-editor" class="areas-editor"></div>
+      </article>
+
+      <article class="card">
+        <h2>Eligibility</h2>
+        <p class="sub">Used to flag grants you can't apply for (for example NSF CAREER is for untenured faculty; DARPA's Young Faculty Award for tenure-track or recently tenured). Stays in your private database.</p>
+        <div class="grant-form">
+          <label class="field">Rank
+            <select id="ep-rank"><option value="">Not set</option><option value="assistant">Assistant professor</option><option value="associate">Associate professor</option><option value="full">Full professor</option><option value="research">Research faculty / scientist</option><option value="other">Other</option></select>
+          </label>
+          <label class="field">Tenure status
+            <select id="ep-tenure"><option value="">Not set</option><option value="tenure_track">Tenure-track, not yet tenured</option><option value="tenured">Tenured</option><option value="non_tenure">Not on the tenure track</option></select>
+          </label>
+          <label class="field">Year tenured (if tenured) <input id="ep-year" type="number" min="1970" max="2100" placeholder="e.g. 2024"></label>
+          <label class="field">Citizenship
+            <select id="ep-cit"><option value="">Not set</option><option value="us_citizen">U.S. citizen</option><option value="permanent_resident">U.S. permanent resident</option><option value="other">Other</option></select>
+          </label>
+        </div>
+        <div class="row-end"><button class="btn" id="save-elig">Save eligibility</button><span class="saved" id="elig-saved"></span></div>
       </article>
 
       <article class="card">

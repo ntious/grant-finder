@@ -70,6 +70,8 @@
       x.actionDays = x.next ? x.next.days : x.days;
       x.actionDate = x.next ? x.next.date : g.deadline;
       x.group = groupOf(x);
+      x.elig = eligibilityOf(x);
+      x.verified = verifiedOf(x);
       x.hist = hist.get(g.id) || [];
       x.score = scoreOf(g);
       x.isNew = g.first_seen ? (TODAY - parseD(g.first_seen)) / 86400000 <= NEW_DAYS : false;
@@ -78,6 +80,7 @@
     });
     const names = d.areas.map((a) => a.name);
     S.grants.forEach((g) => { if (g.area && !names.includes(g.area)) names.push(g.area); });
+    S.grants.forEach((g) => { g.checks = checksFor(g); g.actionable = isActionable(g); });
     S.areaNames = names;
   }
   const PALETTE = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
@@ -87,6 +90,43 @@
   };
   const stageColor = (s) => getComputedStyle(document.documentElement).getPropertyValue({
     Interested: '--c6', Preparing: '--c3', Submitted: '--c1', Awarded: '--ok', Declined: '--muted', 'Not for me': '--muted' }[s]).trim();
+  // ───────── Readiness: eligibility, verification, pending dates ─────────
+  const STALE_DAYS = 30;
+  function eligibilityOf(g) {
+    const r = g.eligibility_rules || {}, p = (S.data.settings && S.data.settings.eligibility_profile) || {};
+    const ten = p.tenure || '';
+    if (r.tenure_track_only) {
+      if (!ten) return { state: 'check', reason: 'Only for untenured tenure-track faculty. Set your eligibility in Settings.' };
+      return ten === 'tenure_track' ? { state: 'yes', reason: 'Untenured tenure-track: eligible' } : { state: 'no', reason: 'Only for untenured tenure-track faculty' };
+    }
+    if (r.max_years_since_tenure != null) {
+      const n = r.max_years_since_tenure;
+      if (!ten) return { state: 'check', reason: `Tenure-track, or tenured within ${n} years. Set your eligibility in Settings.` };
+      if (ten === 'tenure_track') return { state: 'yes', reason: 'Tenure-track: eligible' };
+      if (ten === 'non_tenure') return { state: 'no', reason: 'Requires a tenure-track or tenured position' };
+      if (!p.tenure_year) return { state: 'check', reason: `Eligible only if tenured within ${n} years. Add your tenure year in Settings.` };
+      return (now.getFullYear() - Number(p.tenure_year)) <= n ? { state: 'yes', reason: `Tenured within ${n} years: eligible` } : { state: 'no', reason: `Only for faculty tenured within the last ${n} years` };
+    }
+    if (r.team_not_individual) return { state: 'check', reason: 'Usually a state or institutional team, not a single PI' };
+    return { state: 'none', reason: '' };
+  }
+  function verifiedOf(g) {
+    if (g.source === 'Grants.gov') return g.last_seen ? { date: g.last_seen, label: 'Seen on Grants.gov' } : null;
+    return g.verified_at ? { date: g.verified_at, label: 'Verified' } : (g.first_seen ? { date: g.first_seen, label: 'Added' } : null);
+  }
+  function checksFor(g) {
+    const out = [];
+    if (g.date_status === 'pending') out.push('Date pending: the deadline is being revised. Check the call.');
+    if (g.unsure.length) { const m = g.unsure[g.unsure.length - 1]; out.push(`${m.label} was due ${fmtD(m.date)}: check whether it was required.`); }
+    if (g.steps_note && /mentions/i.test(g.steps_note) && !(g.milestones && g.milestones.length)) out.push(g.steps_note);
+    if (g.elig.state === 'check' && g.group !== 'missed') out.push('Eligibility: ' + g.elig.reason);
+    const v = g.verified;
+    if (g.source !== 'Grants.gov' && v && (TODAY - parseD(v.date)) / 86400000 > STALE_DAYS && isActive(g)) out.push(`Not verified since ${fmtD(v.date)}. Recheck the funder page.`);
+    if (!g.deadline_time && g.next && g.next.required !== false && g.actionDays != null && g.actionDays <= 30) out.push('Submission time and time zone not recorded. Check the call.');
+    return out;
+  }
+  const isActionable = (g) => (g.group === 'open' || g.group === 'rolling') && notRuledOut(g) && g.elig.state !== 'no'
+    && g.date_status !== 'pending' && g.date_status !== 'estimated' && g.next && g.next.required !== false;
   const isActive = (g) => g.group === 'open' || g.group === 'rolling' || g.group === 'watch';
   const notRuledOut = (g) => !(g.track && (g.track.status === 'Not for me' || g.track.status === 'Declined'));
 
@@ -115,7 +155,8 @@
   function renderDashboard() {
     const G = S.grants;
     const open = G.filter((g) => g.group === 'open' && notRuledOut(g));
-    const due30 = open.filter((g) => g.actionDays != null && g.actionDays <= 30);
+    const act = G.filter((g) => g.actionable).sort((a, b) => (a.actionDays ?? 1e9) - (b.actionDays ?? 1e9) || (b.score ?? 0) - (a.score ?? 0));
+    const due30 = act.filter((g) => g.actionDays != null && g.actionDays <= 30);
     const fresh = G.filter((g) => g.isNew && isActive(g));
     const pipe = G.filter((g) => g.track && PIPE.includes(g.track.status));
     $('k-open').textContent = open.length;
@@ -123,7 +164,7 @@
     $('k-new').textContent = fresh.length;
     $('k-pipe').textContent = pipe.length;
 
-    const next = open.slice().sort((a, b) => a.actionDays - b.actionDays);
+    const next = act;
     const tk = $('takeaway'); tk.replaceChildren();
     if (next.length) {
       const b = el('b', null, next[0].name);
@@ -138,7 +179,7 @@
     }
 
     const cd = $('countdown'); cd.replaceChildren();
-    next.slice(0, 5).forEach((g) => {
+    next.slice(0, 6).forEach((g) => {
       const li = el('li', 'cd-item');
       const days = el('span', 'cd-days' + (g.actionDays < 30 ? ' bad' : g.actionDays < 60 ? ' warn' : ''), String(g.actionDays));
       const unit = el('span', 'cd-unit', g.actionDays === 1 ? 'day' : 'days');
@@ -148,10 +189,30 @@
       if (safeLink(g.link)) { a.href = g.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
       const meta = el('div', 'cd-meta', `${g.next && !g.next.final ? g.next.label + ': ' : ''}${fmtD(g.actionDate)} · ${g.funder || ''}`);
       body.append(a, meta);
-      if (g.track) body.append(el('span', 'pill stage', g.track.status));
+      if (g.deadline_time && (!g.next || g.next.required)) body.append(el('div', 'cd-meta', g.deadline_time));
+      const tags = el('div', 'cd-tags');
+      if (g.elig.state === 'yes') tags.append(el('span', 'pill ok', 'Eligible'));
+      else if (g.elig.state === 'check') tags.append(el('span', 'pill warn', 'Check eligibility'));
+      if (g.score != null) tags.append(el('span', 'pill', `Fit ${g.score}/10`));
+      if (g.track) tags.append(el('span', 'pill stage', g.track.status));
+      if (g.verified) tags.append(el('span', 'pill muted', `${g.verified.label} ${fmtD(g.verified.date)}`));
+      body.append(tags);
       li.append(left, body); cd.append(li);
     });
-    if (!next.length) cd.append(el('li', 'chart-empty', 'Nothing due right now.'));
+    if (!next.length) cd.append(el('li', 'chart-empty', 'Nothing actionable right now.'));
+
+    const nc = $('needs-check'); nc.replaceChildren();
+    const toCheck = G.filter((g) => g.checks.length && (isActive(g) || g.group === 'missed') && notRuledOut(g))
+      .sort((a, b) => (a.actionDays ?? 1e9) - (b.actionDays ?? 1e9)).slice(0, 8);
+    toCheck.forEach((g) => {
+      const li = el('li');
+      const a = el(safeLink(g.link) ? 'a' : 'b', 'nc-name', g.name);
+      if (safeLink(g.link)) { a.href = g.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      li.append(a);
+      g.checks.forEach((c) => li.append(el('div', 'nc-why', c)));
+      nc.append(li);
+    });
+    if (!toCheck.length) nc.append(el('li', 'chart-empty', 'Nothing to check.'));
 
     const pts = G.filter((g) => (g.group === 'open' || g.group === 'rolling') && g.actionDate && g.actionDays >= 0 && notRuledOut(g))
       .map((g) => ({ name: (g.next && !g.next.final ? g.next.label + ': ' : '') + g.name, funder: g.funder, area: g.area || 'Other', date: parseD(g.actionDate), days: g.actionDays }));
@@ -169,7 +230,7 @@
     C.weekly($('ch-weekly'), S.data.runs || []);
 
     const fits = $('best-fits'); fits.replaceChildren();
-    active.filter((g) => g.score != null && g.group !== 'passed').sort((a, b) => b.score - a.score || (a.days ?? 9999) - (b.days ?? 9999)).slice(0, 5)
+    active.filter((g) => g.score != null && g.group !== 'passed' && g.elig.state !== 'no').sort((a, b) => b.score - a.score || (a.days ?? 9999) - (b.days ?? 9999)).slice(0, 5)
       .forEach((g) => {
         const li = el('li', 'fit-item');
         const sc = el('span', 'fit-score', String(g.score));
@@ -206,13 +267,17 @@
     if (safeLink(g.link)) { name.href = g.link; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
     t.append(name, el('div', 'g-funder', g.funder || ''));
     const due = el('div', 'g-due');
-    if (g.group === 'missed') {
+    if (g.date_status === 'pending' && g.group !== 'missed' && g.group !== 'closed') {
+      due.append(el('span', 'g-days warn', 'Date pending'));
+      if (g.deadline) due.append(el('span', 'g-date', 'was ' + fmtD(g.deadline)));
+    } else if (g.group === 'missed') {
       due.append(el('span', 'g-days bad', 'Step missed'));
       if (g.deadline) due.append(el('span', 'g-date', 'final ' + fmtD(g.deadline)));
     } else if (g.next && (g.group === 'open' || g.group === 'rolling')) {
       const d = g.next.days;
       due.append(el('span', 'g-days' + (d < 30 ? ' bad' : d < 60 ? ' warn' : ''), d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'}`));
-      due.append(el('span', 'g-date', (g.next.final ? (g.group === 'rolling' ? 'until ' : '') : g.next.label + ' · ') + fmtD(g.next.date)));
+      due.append(el('span', 'g-date', (g.next.final ? (g.group === 'rolling' ? 'until ' : '') : g.next.label + ' · ') + fmtD(g.next.date) + (g.date_status === 'estimated' ? ' (est.)' : '')));
+      if (g.deadline_time) due.append(el('span', 'g-time', g.deadline_time));
     } else if (g.deadline) {
       due.append(el('span', 'g-date', (g.group === 'rolling' ? 'until ' : '') + fmtD(g.deadline)));
     } else {
@@ -222,6 +287,10 @@
 
     const tags = el('div', 'g-tags');
     if (g.isNew) tags.append(el('span', 'pill new', 'New'));
+    if (g.actionable) tags.append(el('span', 'pill act', 'Actionable'));
+    if (g.elig.state === 'yes') tags.append(el('span', 'pill ok', 'Eligible'));
+    else if (g.elig.state === 'no') tags.append(el('span', 'pill bad', 'Not eligible'));
+    else if (g.elig.state === 'check') tags.append(el('span', 'pill warn', 'Check eligibility'));
     const area = el('span', 'pill'); const dot = el('i', 'swatch'); dot.style.background = colorOf(g.area); area.append(dot, document.createTextNode(g.area || 'Other')); tags.append(area);
     tags.append(el('span', 'pill', g.source === 'Grants.gov' ? 'Grants.gov' : 'Hand-picked'));
     if (g.ai_score != null) tags.append(el('span', 'pill score', `Fit ${g.ai_score}/10`));
@@ -255,7 +324,22 @@
     } else if (g.steps_note && /mentions/i.test(g.steps_note)) {
       card.append(el('p', 'g-caution', 'ⓘ ' + g.steps_note));
     }
+    if (g.elig.state === 'no') card.append(el('p', 'g-warn', '⚠ Not eligible: ' + g.elig.reason + ' (from your Settings).'));
+    if (g.date_status === 'pending') card.append(el('p', 'g-caution', '⚠ Date pending: the deadline is being revised. Check the funder page before planning around it.'));
     if (!compact && g.eligibility) card.append(el('p', 'g-elig', g.eligibility));
+    if (g.verified) {
+      const stale = g.source !== 'Grants.gov' && (TODAY - parseD(g.verified.date)) / 86400000 > STALE_DAYS;
+      const vp = el('p', 'g-verified' + (stale ? ' stale' : ''), `${g.verified.label} ${fmtD(g.verified.date)}` + (stale ? ' · recheck the funder page' : ''));
+      if (g.source !== 'Grants.gov' && D.live !== undefined) {
+        const vb = el('button', 'linkish', 'Mark verified today'); vb.type = 'button';
+        vb.addEventListener('click', async () => { if (await attempt(() => D.updateGrant(g.id, { verified_at: new Date().toISOString().slice(0, 10) }))) await refresh(); });
+        vp.append(' · ', vb);
+      }
+      const pb = el('button', 'linkish', g.date_status === 'pending' ? 'Date confirmed' : 'Mark date pending'); pb.type = 'button';
+      pb.addEventListener('click', async () => { if (await attempt(() => D.updateGrant(g.id, { date_status: g.date_status === 'pending' ? 'confirmed' : 'pending' }))) await refresh(); });
+      vp.append(' · ', pb);
+      card.append(vp);
+    }
     if (g.ai_reason) card.append(el('p', 'g-why', 'Why it fits: ' + g.ai_reason));
     g.hist.filter((h) => h.field === 'deadline').slice(0, 2).forEach((h) => {
       card.append(el('p', 'g-hist', `Deadline moved from ${h.old_value ? fmtD(h.old_value) : 'TBA'} to ${h.new_value ? fmtD(h.new_value) : 'TBA'} (${new Date(h.changed_at).toLocaleDateString()})`));
@@ -364,9 +448,9 @@
     let rows = S.grants.filter((g) =>
       (!f.area || g.area === f.area) && (!f.source || g.source === f.source) &&
       (!f.hide || !(g.track && g.track.status === 'Not for me')) &&
-      (f.group === 'all' || (f.group === 'active' ? isActive(g) : f.group === 'passed' ? ['passed', 'closed', 'missed'].includes(g.group) : g.group === f.group)) &&
+      (f.group === 'all' || (f.group === 'actionable' ? g.actionable : f.group === 'active' ? isActive(g) : f.group === 'passed' ? ['passed', 'closed', 'missed'].includes(g.group) : g.group === f.group)) &&
       words.every((w) => g.hay.includes(w)));
-    const byDeadline = (a, b) => (a.group === 'open' ? 0 : a.group === 'rolling' ? 1 : 2) - (b.group === 'open' ? 0 : b.group === 'rolling' ? 1 : 2)
+    const byDeadline = (a, b) => (b.actionable - a.actionable) || (a.group === 'open' ? 0 : a.group === 'rolling' ? 1 : 2) - (b.group === 'open' ? 0 : b.group === 'rolling' ? 1 : 2)
       || (a.actionDays ?? 99999) - (b.actionDays ?? 99999) || a.name.localeCompare(b.name);
     if (f.sort === 'score') rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || byDeadline(a, b));
     else if (f.sort === 'new') rows.sort((a, b) => String(b.first_seen).localeCompare(String(a.first_seen)) || byDeadline(a, b));
@@ -435,6 +519,9 @@
     });
 
     const st = d.settings || {};
+    const ep = st.eligibility_profile || {};
+    $('ep-rank').value = ep.rank || ''; $('ep-tenure').value = ep.tenure || ''; $('ep-year').value = ep.tenure_year || '';
+    $('ep-cit').value = ep.citizenship || '';
     $('profile').value = st.research_profile || '';
     $('title-words').value = (st.title_must_match_any || []).join('\n');
     $('elig').value = st.eligibilities || '';
@@ -488,6 +575,11 @@
       const name = $('new-area').value.trim(); if (!name) return;
       const max = Math.max(0, ...S.data.areas.map((a) => a.sort_order || 0));
       if (await attempt(() => D.addArea(name, max + 10))) { $('new-area').value = ''; await refresh(); }
+    });
+    $('save-elig').addEventListener('click', async () => {
+      const ep = { rank: $('ep-rank').value || null, tenure: $('ep-tenure').value || null,
+        tenure_year: $('ep-year').value ? Number($('ep-year').value) : null, citizenship: $('ep-cit').value || null };
+      if (await attempt(() => D.saveSetting('eligibility_profile', ep), $('elig-saved'))) await refresh();
     });
     $('save-profile').addEventListener('click', async () => {
       if (await attempt(() => D.saveSetting('research_profile', $('profile').value.trim()), $('profile-saved'))) S.data.settings.research_profile = $('profile').value.trim();

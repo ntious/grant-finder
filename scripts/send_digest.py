@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Weekly Grant Finder digest email.
+"""Monday decision email for Grant Finder.
 
-Reads your grants and pipeline from Supabase and emails a summary:
-due in the next 30 days, your best fits, new this week, and pipeline items
-with deadlines coming up.
+Order: 1) Act on these: calls you can still apply to, next required step first.
+       2) What changed: deadlines that moved, calls that opened or closed, new finds.
+       3) Needs checking: dates being revised, steps or eligibility to confirm, stale records.
+       4) Your pipeline: stage and next date only. Your private notes stay out of
+          email unless DIGEST_INCLUDE_NOTES=true.
 
-Required:  SUPABASE_URL, SUPABASE_SERVICE_KEY, DIGEST_TO (one or more addresses, comma-separated)
-Send with: RESEND_API_KEY  (free at resend.com)
-      or:  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD  (e.g. Gmail with an app password)
-Optional:  DIGEST_FROM, SITE_URL (defaults to your GitHub Pages address)
+Required:  SUPABASE_URL, SUPABASE_SERVICE_KEY, DIGEST_TO (comma-separated)
+Send with: RESEND_API_KEY, or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
+Optional:  DIGEST_FROM, SITE_URL, DIGEST_INCLUDE_NOTES=true
 
-Preview without sending:  python scripts/send_digest.py --preview digest.html
+Preview without sending (uses the sample data in demo/, never your database):
+    python scripts/send_digest.py --preview digest.html
+Preview with your live data (needs the Supabase variables; still sends nothing):
+    python scripts/send_digest.py --preview digest.html --live
 Standard library only.
 """
 import html
@@ -21,28 +25,43 @@ import ssl
 import sys
 import urllib.error
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from weekly_search import sb, sb_all  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
+DOING = ("Preparing", "Submitted", "Awarded")
 PIPE = ("Interested", "Preparing", "Submitted")
 RULED_OUT = ("Not for me", "Declined")
+STALE_DAYS = 30
 
 
-def site_url():
-    if os.environ.get("SITE_URL"):
-        return os.environ["SITE_URL"]
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
-    if "/" in repo:
-        owner, name = repo.split("/", 1)
-        return f"https://{owner.lower()}.github.io/{name}/"
-    return ""
+# ───────────────────────── Data ─────────────────────────
+def load_live():
+    from weekly_search import sb, sb_all
+    grants = sb_all("grants", {"select": "*"})
+    tracking = sb("GET", "tracking", {"select": "grant_id,status,notes,internal_deadline"})
+    runs = sb("GET", "runs", {"select": "started_at,finished_at,new_grants,updated", "order": "started_at.asc", "limit": 60})
+    history = sb("GET", "grant_history", {"select": "grant_id,field,old_value,new_value,changed_at", "order": "changed_at.desc", "limit": 200})
+    settings = {r["key"]: r["value"] for r in sb("GET", "settings", {"select": "key,value"})}
+    return grants, tracking, runs, history, settings
+
+
+def load_sample():
+    with open(os.path.join(HERE, "..", "demo", "demo-data.json"), encoding="utf-8") as f:
+        d = json.load(f)
+    return d["grants"], d["tracking"], d["runs"], d["history"], d["settings"]
+
+
+# ───────────────────────── Same readiness rules as the website ─────────────────────────
+def fmt_date(d):
+    d = date.fromisoformat(str(d)[:10])
+    return f"{d:%b} {d.day}, {d.year}"  # no %-d: it fails on Windows
 
 
 def days_until(d, today):
-    return (date.fromisoformat(d[:10]) - today).days if d else None
+    return (date.fromisoformat(str(d)[:10]) - today).days if d else None
 
 
 def score_of(g):
@@ -51,8 +70,32 @@ def score_of(g):
     return {"High": 8, "Medium": 6, "Low": 3}.get(g.get("fit"))
 
 
-def build(grants, tracking, runs, today):
+def eligibility_of(g, profile, today):
+    r, ten = g.get("eligibility_rules") or {}, (profile or {}).get("tenure")
+    if r.get("tenure_track_only"):
+        if not ten:
+            return "check", "only for untenured tenure-track faculty"
+        return ("yes", "") if ten == "tenure_track" else ("no", "only for untenured tenure-track faculty")
+    if r.get("max_years_since_tenure") is not None:
+        n = r["max_years_since_tenure"]
+        if not ten:
+            return "check", f"tenure-track, or tenured within {n} years"
+        if ten == "tenure_track":
+            return "yes", ""
+        if ten == "non_tenure":
+            return "no", "requires a tenure-track or tenured position"
+        yr = (profile or {}).get("tenure_year")
+        if not yr:
+            return "check", f"only if tenured within {n} years"
+        return ("yes", "") if today.year - int(yr) <= n else ("no", f"only for faculty tenured within {n} years")
+    if r.get("team_not_individual"):
+        return "check", "usually a state or institutional team, not a single PI"
+    return "none", ""
+
+
+def prepare(grants, tracking, settings, today):
     track = {t["grant_id"]: t for t in tracking}
+    profile = settings.get("eligibility_profile") or {}
     for g in grants:
         g["days"] = days_until(g.get("deadline"), today)
         g["score"] = score_of(g)
@@ -66,141 +109,222 @@ def build(grants, tracking, runs, today):
         steps.sort(key=lambda m: m["date"])
         g["missed"] = [m for m in steps if m.get("required") is True and not m.get("final") and m["days"] < 0]
         g["unsure"] = [m for m in steps if m.get("required") is None and not m.get("final") and m["days"] < 0]
-        nxt = next((m for m in steps if m["days"] >= 0 and m.get("required") is not False), None) or next((m for m in steps if m["days"] >= 0), None)
-        g["next"] = nxt
-        g["action_days"] = nxt["days"] if nxt else g["days"]
-        g["action_date"] = nxt["date"] if nxt else g.get("deadline")
-        doing = g["track"] and g["track"]["status"] in ("Preparing", "Submitted", "Awarded")
-        g["blocked"] = bool(g["missed"]) and not doing
+        g["next"] = (next((m for m in steps if m["days"] >= 0 and m.get("required") is not False), None)
+                     or next((m for m in steps if m["days"] >= 0), None))
+        g["action_days"] = g["next"]["days"] if g["next"] else g["days"]
+        doing = g["track"] and g["track"]["status"] in DOING
         st = g.get("status")
-        g["active"] = (st in ("Rolling", "Expected", "Next cycle") or (st == "Open" and (g["days"] is None or g["days"] >= 0))) and not g["blocked"]
-    live = [g for g in grants if g["active"] and not g["ruled_out"]]
+        if st == "Closed":
+            grp = "closed"
+        elif g["missed"] and not doing and st not in ("Expected", "Next cycle"):
+            grp = "missed"
+        elif st in ("Expected", "Next cycle"):
+            grp = "watch"
+        elif g["days"] is not None and g["days"] < 0:
+            grp = "passed"
+        elif st == "Rolling" or g["days"] is None:
+            grp = "rolling"
+        else:
+            grp = "open"
+        g["group"] = grp
+        g["elig"], g["elig_reason"] = eligibility_of(g, profile, today)
+        g["verified"] = g.get("last_seen") if g.get("source") == "Grants.gov" else (g.get("verified_at") or g.get("first_seen"))
+        g["actionable"] = (grp in ("open", "rolling") and not g["ruled_out"] and g["elig"] != "no"
+                           and g.get("date_status") not in ("pending", "estimated") and bool(g["next"])
+                           and g["next"].get("required") is not False)
+        checks = []
+        active = grp in ("open", "rolling", "watch")
+        if g.get("date_status") == "pending":
+            checks.append("Date pending: the deadline is being revised.")
+        if g["unsure"]:
+            m = g["unsure"][-1]
+            checks.append(f"{m['label']} was due {fmt_date(m['date'])}: confirm whether it was required.")
+        if "mentions" in (g.get("steps_note") or "") and not g.get("milestones"):
+            checks.append(g["steps_note"])
+        if g["elig"] == "check" and grp != "missed":
+            checks.append("Eligibility: " + g["elig_reason"] + ".")
+        if active and g.get("source") != "Grants.gov" and g["verified"] and (today - date.fromisoformat(str(g["verified"])[:10])).days > STALE_DAYS:
+            checks.append(f"Not verified since {fmt_date(g['verified'])}.")
+        g["checks"] = checks if (active or grp == "missed") and not g["ruled_out"] else []
+    return grants
 
-    due = sorted([g for g in live if g.get("status") in ("Open", "Rolling") and g["action_days"] is not None and 0 <= g["action_days"] <= 30],
-                 key=lambda g: g["action_days"])
-    fits = sorted([g for g in live if (g["score"] or 0) >= 7],
-                  key=lambda g: (-(g["score"] or 0), g["days"] if g["days"] is not None else 9999))[:8]
-    week_ago = (today - timedelta(days=7)).isoformat()
-    new = sorted([g for g in live if (g.get("first_seen") or "") >= week_ago],
-                 key=lambda g: (-(g["score"] or 0), g["days"] if g["days"] is not None else 9999))[:15]
+
+def build(grants, tracking, runs, history, settings, today):
+    prepare(grants, tracking, settings, today)
+    by_id = {g["id"]: g for g in grants}
+    act = sorted([g for g in grants if g["actionable"] and g["action_days"] is not None and g["action_days"] <= 60],
+                 key=lambda g: (g["action_days"], -(g["score"] or 0)))[:5]
+    week_ago = today - timedelta(days=7)
+    changed = []
+    for h in history:
+        try:
+            when = datetime.fromisoformat(str(h["changed_at"]).replace("Z", "+00:00")).date()
+        except ValueError:
+            continue
+        if when >= week_ago and h["grant_id"] in by_id:
+            changed.append((when, h, by_id[h["grant_id"]]))
+    new = sorted([g for g in grants if str(g.get("first_seen") or "") >= week_ago.isoformat()
+                  and g["group"] in ("open", "rolling", "watch") and g["elig"] != "no" and not g["ruled_out"]],
+                 key=lambda g: -(g["score"] or 0))
+    check = sorted([g for g in grants if g["checks"]], key=lambda g: g["action_days"] if g["action_days"] is not None else 9999)[:6]
     pipe = []
     for g in grants:
         t = g["track"]
-        if not t or t["status"] not in PIPE:
-            continue
-        when = t.get("internal_deadline") or g.get("deadline")
-        dd = days_until(when, today)
-        if dd is not None and 0 <= dd <= 21:
-            pipe.append((dd, when, g))
-    pipe.sort(key=lambda x: x[0])
+        if t and t["status"] in PIPE:
+            when = t.get("internal_deadline") or (g["next"] or {}).get("date")
+            pipe.append((days_until(when, today), when, g))
+    pipe.sort(key=lambda x: x[0] if x[0] is not None else 9999)
     last = next((r for r in reversed(runs) if r.get("finished_at")), None)
-    return {"due": due, "fits": fits, "new": new, "pipe": pipe, "last": last, "open": sum(1 for g in live if g.get("status") == "Open")}
+    return {"act": act, "changed": changed, "new": new, "check": check, "pipe": pipe, "last": last,
+            "actionable_total": sum(1 for g in grants if g["actionable"])}
 
 
-def fmt_date(d):
-    return date.fromisoformat(d[:10]).strftime("%b %-d, %Y")
-
-
+# ───────────────────────── Rendering ─────────────────────────
 def subject_for(c, today):
-    parts = []
-    if c["due"]:
-        parts.append(f"{len(c['due'])} due in 30 days")
-    if c["new"]:
-        parts.append(f"{len(c['new'])} new")
-    if c["fits"]:
-        parts.append(f"top fit {c['fits'][0]['score']}/10")
-    return f"Grant Finder weekly, {today.strftime('%b %-d')}: " + (", ".join(parts) if parts else "no changes")
+    parts = [f"{len(c['act'])} to act on"]
+    if c["changed"] or c["new"]:
+        parts.append(f"{len(c['changed']) + len(c['new'])} changed or new")
+    if c["check"]:
+        parts.append(f"{len(c['check'])} to check")
+    return f"Grant Finder, {f"{today:%b} {today.day}"}: " + ", ".join(parts)
 
 
-def render(c, today, url):
+def render(c, today, url, include_notes):
     e = html.escape
+    G, MUTED, WARN, BAD, OK = "#1f4f45", "#666", "#9a5b00", "#b42318", "#1f7a4d"
+
     def link(g):
         u = g.get("link") or ""
-        name = e(g["name"])
-        return f'<a href="{e(u)}" style="color:#1f4f45;font-weight:600;text-decoration:none">{name}</a>' if u.startswith(("http://", "https://")) else f"<b>{name}</b>"
+        n = e(g["name"])
+        return f'<a href="{e(u)}" style="color:{G};font-weight:600;text-decoration:none">{n}</a>' if u.startswith(("http://", "https://")) else f"<b>{n}</b>"
 
-    def row(g, right, extra=""):
-        return (f'<tr><td style="padding:10px 0;border-bottom:1px solid #eee;vertical-align:top">{link(g)}'
-                f'<div style="color:#666;font-size:13px;margin-top:2px">{e(g.get("funder") or "")} · {e(g.get("area") or "")}</div>'
-                f'{extra}</td><td style="padding:10px 0 10px 12px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;vertical-align:top;font-size:13px">{right}</td></tr>')
+    def pill(text, color):
+        return f'<span style="display:inline-block;border:1px solid {color};color:{color};border-radius:10px;padding:0 7px;font-size:12px;margin:3px 4px 0 0">{e(text)}</span>'
 
-    def due_cell(g):
-        d = g["action_days"]
-        if d is None:
-            return '<span style="color:#666">date TBA</span>' if g.get("status") != "Rolling" else '<span style="color:#666">anytime</span>'
-        color = "#c0392b" if d < 30 else "#b36b00" if d < 60 else "#333"
-        step = g["next"]
-        label = "" if not step or step.get("final") else e(step["label"]) + "<br>"
-        return f'<b style="color:{color}">{d} days</b><br><span style="color:#666">{label}{fmt_date(g["action_date"])}</span>'
+    def section(title, sub, body):
+        return (f'<h2 style="font-size:17px;margin:26px 0 2px">{title}</h2>'
+                f'<div style="color:{MUTED};font-size:13px;margin-bottom:8px">{sub}</div>{body}')
 
-    def section(title, sub, rows, empty):
-        body = "".join(rows) if rows else f'<tr><td style="color:#888;padding:8px 0;font-size:14px">{empty}</td></tr>'
-        return (f'<h2 style="font-size:17px;margin:26px 0 2px">{title}</h2><div style="color:#666;font-size:13px;margin-bottom:6px">{sub}</div>'
-                f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{body}</table>')
+    def empty(t):
+        return f'<p style="color:#888;font-size:14px;margin:6px 0">{t}</p>'
 
-    def why(g):
-        out = (f'<div style="color:#1f7a4d;font-size:13px;margin-top:3px">Fit {g["score"]}/10 · {e(g.get("ai_reason") or "hand-picked: " + str(g.get("fit")))}</div>'
-               if g["score"] is not None else "")
-        if g["next"] and not g["next"].get("final"):
-            req = {True: "required", False: "optional"}.get(g["next"].get("required"), "check if required")
-            out += f'<div style="color:#b36b00;font-size:13px;margin-top:3px">Next step: {e(g["next"]["label"])} ({req}), due {fmt_date(g["next"]["date"])}</div>'
-        if g["unsure"]:
-            m = g["unsure"][-1]
-            out += f'<div style="color:#b36b00;font-size:13px;margin-top:3px">⚠ {e(m["label"])} was due {fmt_date(m["date"])}: check whether it was required.</div>'
-        elif g.get("steps_note") and "mentions" in (g.get("steps_note") or "") and not g["next"]:
-            out += f'<div style="color:#b36b00;font-size:13px;margin-top:3px">ⓘ {e(g["steps_note"])}</div>'
-        return out
-    parts = [
-        section("Due in the next 30 days", "Open calls you haven't ruled out.",
-                [row(g, due_cell(g), why(g)) for g in c["due"]], "Nothing due in the next 30 days."),
-        section("Your best fits", "Highest fit scores among open, rolling and expected calls.",
-                [row(g, f'<b style="color:#1f7a4d;font-size:16px">{g["score"]}/10</b><br>{due_cell(g)}',
-                     why(g))
-                 for g in c["fits"]], "No grants scored 7 or higher yet."),
-        section("New this week", "Found by the Monday search or added by you in the last 7 days.",
-                [row(g, due_cell(g), why(g)) for g in c["new"]], "No new grants this week."),
-        section("Your pipeline: next 3 weeks", "Grants you're tracking with a deadline (or your internal deadline) coming up.",
-                [row(g, f'<b>{dd} days</b><br><span style="color:#666">{fmt_date(when)}</span>',
-                     f'<div style="font-size:13px;margin-top:3px"><span style="background:#e8f1ee;color:#1f4f45;border-radius:10px;padding:1px 8px">{e(g["track"]["status"])}</span>'
-                     + (f' <span style="color:#555">{e(g["track"]["notes"][:140])}</span>' if g["track"].get("notes") else "") + "</div>")
-                 for dd, when, g in c["pipe"]], "Nothing in your pipeline is due in the next 3 weeks."),
-    ]
+    rows = []
+    for g in c["act"]:
+        n = g["next"]
+        color = BAD if g["action_days"] < 30 else WARN if g["action_days"] < 60 else "#333"
+        step = "" if n.get("final") else f"{e(n['label'])}: "
+        when = f'{step}{fmt_date(n["date"])}' + (f' · {e(g["deadline_time"])}' if g.get("deadline_time") else " · time: check the call")
+        tags = ""
+        if g["elig"] == "yes":
+            tags += pill("Eligible", OK)
+        elif g["elig"] == "check":
+            tags += pill("Check eligibility", WARN)
+        if g["score"] is not None:
+            tags += pill(f"Fit {g['score']}/10", MUTED)
+        if g["verified"]:
+            tags += pill(("Seen on Grants.gov " if g.get("source") == "Grants.gov" else "Verified ") + fmt_date(g["verified"]), MUTED)
+        rows.append(
+            f'<tr><td style="padding:10px 0;border-bottom:1px solid #eee;vertical-align:top;width:64px">'
+            f'<div style="font-size:22px;font-weight:700;color:{color};line-height:1">{g["action_days"]}</div><div style="font-size:11px;color:{MUTED}">days</div></td>'
+            f'<td style="padding:10px 0;border-bottom:1px solid #eee;vertical-align:top">{link(g)}'
+            f'<div style="font-size:13px;color:#333;margin-top:2px">{when}</div>'
+            f'<div style="font-size:12px;color:{MUTED}">{e(g.get("funder") or "")}</div><div>{tags}</div></td></tr>')
+    more = c["actionable_total"] - len(c["act"])
+    act_html = (f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">{"".join(rows)}</table>'
+                if rows else empty("Nothing to act on in the next 60 days."))
+    if more > 0:
+        act_html += f'<div style="font-size:13px;color:{MUTED};margin-top:6px">{more} more actionable call{"s" if more != 1 else ""} on your dashboard.</div>'
+
+    items = []
+    for when, h, g in c["changed"][:8]:
+        if h["field"] == "deadline":
+            what = f'deadline moved {fmt_date(h["old_value"]) if h.get("old_value") else "TBA"} → {fmt_date(h["new_value"]) if h.get("new_value") else "TBA"}'
+        else:
+            what = f'{e(h["field"])}: {e(h.get("old_value") or "—")} → {e(h.get("new_value") or "—")}'
+        items.append(f'<li style="margin:6px 0">{link(g)}: {what}</li>')
+    for g in c["new"][:5]:
+        sc = f" · fit {g['score']}/10" if g["score"] is not None else ""
+        items.append(f'<li style="margin:6px 0">New: {link(g)} <span style="color:{MUTED}">({e(g.get("funder") or "")}{sc})</span></li>')
+    if len(c["new"]) > 5:
+        items.append(f'<li style="margin:6px 0;color:{MUTED}">and {len(c["new"]) - 5} more new on your dashboard</li>')
+    changed_html = f'<ul style="padding-left:18px;margin:0;font-size:14px">{"".join(items)}</ul>' if items else empty("No changes this week.")
+
+    chk = []
+    for g in c["check"]:
+        reasons = "".join(f'<div style="color:{WARN};font-size:13px">{e(r)}</div>' for r in g["checks"])
+        chk.append(f'<li style="margin:8px 0">{link(g)}{reasons}</li>')
+    check_html = f'<ul style="padding-left:18px;margin:0;font-size:14px">{"".join(chk)}</ul>' if chk else empty("Nothing to check.")
+
+    prow = []
+    for dd, when, g in c["pipe"][:8]:
+        due = f"{dd} days · {fmt_date(when)}" if dd is not None and dd >= 0 else (fmt_date(when) if when else "no date")
+        note = ""
+        if include_notes and g["track"].get("notes"):
+            note = f'<div style="color:#555;font-size:13px">{e(g["track"]["notes"][:160])}</div>'
+        prow.append(f'<li style="margin:6px 0">{link(g)} <span style="color:{G};font-size:13px">[{e(g["track"]["status"])}]</span> '
+                    f'<span style="color:{MUTED};font-size:13px">{due}</span>{note}</li>')
+    pipe_html = f'<ul style="padding-left:18px;margin:0;font-size:14px">{"".join(prow)}</ul>' if prow else empty("Nothing in your pipeline yet.")
+
     last = c["last"]
-    run_line = (f'Last search: {fmt_date(last["started_at"])}, {last.get("new_grants") or 0} new, {last.get("updated") or 0} updated.'
+    run_line = (f'Weekly search: {fmt_date(last["started_at"])}, {last.get("new_grants") or 0} new, {last.get("updated") or 0} updated.'
                 if last else "The weekly search hasn't run yet.")
-    button = (f'<p style="margin:28px 0 8px"><a href="{e(url)}" style="background:#1f4f45;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open your dashboard</a></p>'
+    button = (f'<p style="margin:26px 0 6px"><a href="{e(url)}" style="background:{G};color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open your dashboard</a></p>'
               if url else "")
     return f"""<!DOCTYPE html><html><body style="margin:0;background:#f6f5f1;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1c1f1e">
 <div style="max-width:640px;margin:0 auto;padding:20px">
-<div style="background:#1f4f45;color:#fff;border-radius:12px 12px 0 0;padding:18px 22px">
+<div style="background:{G};color:#fff;border-radius:12px 12px 0 0;padding:18px 22px">
 <div style="font-size:20px;font-weight:700">Grant Finder</div>
-<div style="opacity:.85;font-size:14px">Week of {today.strftime('%B %-d, %Y')} · {c['open']} open calls</div></div>
-<div style="background:#fff;border-radius:0 0 12px 12px;padding:6px 22px 22px">
-{''.join(parts)}
+<div style="opacity:.85;font-size:14px">Week of {f"{today:%B} {today.day}, {today.year}"}</div></div>
+<div style="background:#fff;border-radius:0 0 12px 12px;padding:4px 22px 22px">
+{section("1. Act on these", "You can still apply: no required step missed, eligibility not ruled out, date confirmed. Soonest required step first.", act_html)}
+{section("2. What changed", "Last 7 days.", changed_html)}
+{section("3. Needs checking", "Confirm these on the funder's page.", check_html)}
+{section("4. Your pipeline", "Stage and next date." + ("" if include_notes else " Your notes stay on the dashboard."), pipe_html)}
 {button}
-<p style="color:#888;font-size:12px;margin-top:18px">{run_line} Always confirm deadlines with the funder and your sponsored programs office.</p>
+<p style="color:#888;font-size:12px;margin-top:18px">{run_line} Deadlines can change: always confirm with the funder and your sponsored programs office.</p>
 </div></div></body></html>"""
 
 
-def as_text(c, today, url):
-    lines = [f"Grant Finder, week of {today.strftime('%B %-d, %Y')}", ""]
-    def g_line(g):
-        step = "" if not g["next"] or g["next"].get("final") else g["next"]["label"] + " "
-        when = f"{step}in {g['action_days']} days ({fmt_date(g['action_date'])})" if g["action_days"] is not None else "no fixed date"
-        sc = f" | fit {g['score']}/10" if g["score"] is not None else ""
-        return f"- {g['name']} | {g.get('funder') or ''} | {when}{sc}\n  {g.get('link') or ''}"
-    for title, items in (("DUE IN 30 DAYS", c["due"]), ("BEST FITS", c["fits"]), ("NEW THIS WEEK", c["new"])):
-        lines += [title] + ([g_line(g) for g in items] or ["- none"]) + [""]
-    lines += ["PIPELINE, NEXT 3 WEEKS"] + ([f"- {g['name']} [{g['track']['status']}] {dd} days ({fmt_date(w)})" for dd, w, g in c["pipe"]] or ["- none"])
+def as_text(c, today, url, include_notes):
+    L = [f"Grant Finder, week of {f"{today:%B} {today.day}, {today.year}"}", "", "1. ACT ON THESE"]
+    for g in c["act"]:
+        n = g["next"]
+        step = "" if n.get("final") else n["label"] + " "
+        L.append(f"- {g['action_days']} days: {g['name']} | {step}{fmt_date(n['date'])} {g.get('deadline_time') or '(time: check the call)'}\n  {g.get('link') or ''}")
+    if not c["act"]:
+        L.append("- nothing in the next 60 days")
+    L += ["", "2. WHAT CHANGED"]
+    L += [f"- {g['name']}: {h['field']} {h.get('old_value') or '—'} -> {h.get('new_value') or '—'}" for _, h, g in c["changed"][:8]]
+    L += [f"- New: {g['name']} ({g.get('funder') or ''})" for g in c["new"][:5]]
+    if not c["changed"] and not c["new"]:
+        L.append("- no changes")
+    L += ["", "3. NEEDS CHECKING"] + ([f"- {g['name']}: " + " ".join(g["checks"]) for g in c["check"]] or ["- nothing"])
+    L += ["", "4. YOUR PIPELINE"]
+    for dd, when, g in c["pipe"][:8]:
+        L.append(f"- [{g['track']['status']}] {g['name']}" + (f" | {fmt_date(when)}" if when else "")
+                 + (f" | {g['track']['notes'][:120]}" if include_notes and g["track"].get("notes") else ""))
+    if not c["pipe"]:
+        L.append("- empty")
     if url:
-        lines += ["", f"Dashboard: {url}"]
-    return "\n".join(lines) + "\n"
+        L += ["", f"Dashboard: {url}"]
+    return "\n".join(L) + "\n"
+
+
+# ───────────────────────── Sending ─────────────────────────
+def site_url():
+    if os.environ.get("SITE_URL"):
+        return os.environ["SITE_URL"]
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" in repo:
+        owner, name = repo.split("/", 1)
+        return f"https://{owner.lower()}.github.io/{name}/"
+    return ""
 
 
 def send_resend(to, subject, html_body, text_body):
-    sender = os.environ.get("DIGEST_FROM") or "Grant Finder <onboarding@resend.dev>"
     req = urllib.request.Request("https://api.resend.com/emails", data=json.dumps({
-        "from": sender, "to": to, "subject": subject, "html": html_body, "text": text_body,
+        "from": os.environ.get("DIGEST_FROM") or "Grant Finder <onboarding@resend.dev>",
+        "to": to, "subject": subject, "html": html_body, "text": text_body,
     }).encode(), headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}", "Content-Type": "application/json",
                           "User-Agent": "grant-finder/1.0"})
     try:
@@ -212,9 +336,7 @@ def send_resend(to, subject, html_body, text_body):
 
 def send_smtp(to, subject, html_body, text_body):
     msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = os.environ.get("DIGEST_FROM") or os.environ["SMTP_USER"]
-    msg["To"] = ", ".join(to)
+    msg["Subject"], msg["From"], msg["To"] = subject, os.environ.get("DIGEST_FROM") or os.environ["SMTP_USER"], ", ".join(to)
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
     host, port = os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 587)
@@ -228,23 +350,24 @@ def send_smtp(to, subject, html_body, text_body):
     print("Sent with SMTP via", host)
 
 
-def main():
-    preview = sys.argv[2] if len(sys.argv) > 2 and sys.argv[1] == "--preview" else None
+def main(argv):
+    preview = argv[argv.index("--preview") + 1] if "--preview" in argv else None
+    live = "--live" in argv or not preview
+    include_notes = (os.environ.get("DIGEST_INCLUDE_NOTES") or "").lower() in ("1", "true", "yes")
     to = [a.strip() for a in (os.environ.get("DIGEST_TO") or "").split(",") if a.strip()]
     if not preview and not to:
         print("DIGEST_TO is not set; skipping the digest email.")
         return
     today = date.today()
-    grants = sb_all("grants", {"select": "id,name,funder,area,status,deadline,link,fit,ai_score,ai_reason,first_seen,eligibility,milestones,steps_note"})
-    tracking = sb("GET", "tracking", {"select": "grant_id,status,notes,internal_deadline"})
-    runs = sb("GET", "runs", {"select": "started_at,finished_at,new_grants,updated", "order": "started_at.asc", "limit": 60})
-    c = build(grants, tracking, runs, today)
+    data = load_live() if live else load_sample()
+    c = build(*data, today)
     url = site_url()
-    subject, html_body, text_body = subject_for(c, today), render(c, today, url), as_text(c, today, url)
+    subject = subject_for(c, today)
+    html_body, text_body = render(c, today, url, include_notes), as_text(c, today, url, include_notes)
     if preview:
-        with open(preview, "w") as f:
+        with open(preview, "w", encoding="utf-8") as f:
             f.write(html_body)
-        print("Preview written to", preview, "| subject:", subject)
+        print(f"Preview ({'your live data' if live else 'sample data'}) written to {preview}. Subject: {subject}. Nothing was sent.")
         return
     if os.environ.get("RESEND_API_KEY"):
         send_resend(to, subject, html_body, text_body)
@@ -255,4 +378,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

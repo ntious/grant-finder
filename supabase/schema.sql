@@ -67,6 +67,10 @@ create table if not exists public.grants (
   milestones   jsonb not null default '[]'::jsonb,   -- steps: [{label, date, required, final}]
   steps_note   text,
   steps_checked_at timestamptz,
+  verified_at  date,                          -- last checked against the official call
+  deadline_time text,                          -- e.g. "5:00 p.m. submitting organization's local time"
+  date_status  text not null default 'confirmed' check (date_status in ('confirmed','pending','estimated')),
+  eligibility_rules jsonb not null default '{}'::jsonb,
   first_seen   date not null default current_date,
   last_seen    date not null default current_date,
   created_at   timestamptz not null default now(),

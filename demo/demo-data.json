@@ -183,7 +183,8 @@
    "digital",
    "technolog"
   ],
-  "research_profile": "Faculty PI at a US university. Applied machine learning in cybersecurity, data analytics, agriculture, finance and education; interested in any problem ML can solve."
+  "research_profile": "Describe your research and eligibility here.",
+  "eligibility_profile": {}
  },
  "grants": [
   {
@@ -221,7 +222,13 @@
      "final": true
     }
    ],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-21",
+   "deadline_time": null,
+   "eligibility_rules": {
+    "max_years_since_tenure": 3
+   },
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-techaccess-r2",
@@ -253,7 +260,13 @@
      "final": true
     }
    ],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-21",
+   "deadline_time": "5:00 p.m. submitting organization's local time",
+   "eligibility_rules": {
+    "team_not_individual": true
+   },
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-cici",
@@ -273,7 +286,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-21",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-satc",
@@ -293,7 +310,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-cyberai-sfs",
@@ -313,7 +334,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-expeditions",
@@ -345,7 +370,11 @@
      "final": true
     }
    ],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-21",
+   "deadline_time": "5:00 p.m. submitting organization's local time",
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-career",
@@ -365,7 +394,13 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {
+    "tenure_track_only": true
+   },
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-ai-datasets",
@@ -392,7 +427,11 @@
      "final": true
     }
    ],
-   "steps_note": "No letter of intent or pre-proposal (checked Dec 21, 2026)."
+   "steps_note": "No letter of intent or pre-proposal (checked Dec 21, 2026).",
+   "verified_at": "2026-12-21",
+   "deadline_time": "5:00 p.m. submitting organization's local time",
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "army-arl-baa",
@@ -412,7 +451,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-cise-core",
@@ -438,7 +481,11 @@
      "required": false
     }
    ],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-21",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "nsf-stem-k12",
@@ -458,7 +505,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "usda-afri-dsfas",
@@ -478,7 +529,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "ies-305a",
@@ -498,7 +553,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "army-ai2c-baa",
@@ -518,7 +577,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "amazon-ara",
@@ -538,7 +601,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "google-gara",
@@ -558,7 +625,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "jpm-ai-awards",
@@ -578,7 +649,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gates-gc-ai",
@@ -598,7 +673,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "spencer",
@@ -618,7 +697,11 @@
    "first_seen": "2026-11-23",
    "last_seen": "2026-12-18",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": "2026-12-18",
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo0",
@@ -638,7 +721,11 @@
    "first_seen": "2026-12-10",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo1",
@@ -670,7 +757,11 @@
      "required": true,
      "final": true
     }
-   ]
+   ],
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo2",
@@ -690,7 +781,11 @@
    "first_seen": "2026-12-17",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo3",
@@ -710,7 +805,11 @@
    "first_seen": "2026-11-19",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo4",
@@ -730,7 +829,11 @@
    "first_seen": "2026-11-05",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo5",
@@ -750,7 +853,11 @@
    "first_seen": "2026-12-14",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": "Amendment posted: the deadline is being revised.",
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "pending"
   },
   {
    "id": "gg-demo6",
@@ -770,7 +877,11 @@
    "first_seen": "2026-12-17",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo7",
@@ -790,7 +901,11 @@
    "first_seen": "2026-12-17",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "confirmed"
   },
   {
    "id": "gg-demo8",
@@ -810,7 +925,11 @@
    "first_seen": "2026-12-19",
    "last_seen": "2026-12-19",
    "milestones": [],
-   "steps_note": null
+   "steps_note": null,
+   "verified_at": null,
+   "deadline_time": null,
+   "eligibility_rules": {},
+   "date_status": "estimated"
   }
  ],
  "tracking": [
