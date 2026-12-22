@@ -186,7 +186,7 @@ def subject_for(c, today):
         parts.append(f"{len(c['changed']) + len(c['new'])} changed or new")
     if c["check"]:
         parts.append(f"{len(c['check'])} to check")
-    return f"Grant Finder, {f"{today:%b} {today.day}"}: " + ", ".join(parts)
+    return "Grant Finder, %s %d: " % (f"{today:%b}", today.day) + ", ".join(parts)
 
 
 def render(c, today, url, include_notes):
@@ -274,7 +274,7 @@ def render(c, today, url, include_notes):
 <div style="max-width:640px;margin:0 auto;padding:20px">
 <div style="background:{G};color:#fff;border-radius:12px 12px 0 0;padding:18px 22px">
 <div style="font-size:20px;font-weight:700">Grant Finder</div>
-<div style="opacity:.85;font-size:14px">Week of {f"{today:%B} {today.day}, {today.year}"}</div></div>
+<div style="opacity:.85;font-size:14px">Week of {today:%B} {today.day}, {today.year}</div></div>
 <div style="background:#fff;border-radius:0 0 12px 12px;padding:4px 22px 22px">
 {section("1. Act on these", "You can still apply: no required step missed, eligibility not ruled out, date confirmed. Soonest required step first.", act_html)}
 {section("2. What changed", "Last 7 days.", changed_html)}
@@ -286,7 +286,7 @@ def render(c, today, url, include_notes):
 
 
 def as_text(c, today, url, include_notes):
-    L = [f"Grant Finder, week of {f"{today:%B} {today.day}, {today.year}"}", "", "1. ACT ON THESE"]
+    L = [f"Grant Finder, week of {today:%B} {today.day}, {today.year}", "", "1. ACT ON THESE"]
     for g in c["act"]:
         n = g["next"]
         step = "" if n.get("final") else n["label"] + " "
