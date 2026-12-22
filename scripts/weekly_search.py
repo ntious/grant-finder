@@ -3,7 +3,9 @@
 
 1. Reads your enabled research areas, keywords and search settings from Supabase.
 2. Searches the public Grants.gov API (no key needed) for each keyword.
-3. Adds grants it has never seen, updates ones whose deadline/status changed
+3. Reads each new call's full text and flags earlier steps (letter of intent,
+   pre-proposal, executive summary); with AI set up, it also pulls out their dates.
+   Adds grants it has never seen, updates ones whose deadline/status changed
    (the database keeps a history of those changes), and marks grants that
    disappeared from Grants.gov as Closed.
 4. Optional: if an AI service is configured (your university's OpenAI-compatible
@@ -17,6 +19,7 @@ Standard library only.
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -25,6 +28,8 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 GRANTS_GOV = "https://api.grants.gov/v1/api/search2"
+GRANTS_GOV_DETAIL = "https://api.grants.gov/v1/api/fetchOpportunity"
+STEPS_MAX_PER_RUN = 150         # call texts read per run for earlier steps
 ANTHROPIC = "https://api.anthropic.com/v1/messages"
 CLOSE_AFTER_DAYS = 21          # a Grants.gov grant unseen this long is marked Closed
 AI_MAX_PER_RUN = 60            # cap on grants scored per run (keeps cost to cents)
@@ -158,6 +163,110 @@ def ai_score(grants, profile):
     return out
 
 
+
+# ───────────────────────── Earlier application steps ─────────────────────────
+# Many calls need something before the final deadline: a letter of intent, a
+# pre-proposal, an executive summary or a white paper. The search results only give
+# the final date, so the job reads each new call's full text and flags these steps.
+STEP_TERMS = {
+    "letter of intent": "Letter of intent", "letters of intent": "Letter of intent",
+    "notice of intent": "Notice of intent", "preliminary proposal": "Preliminary proposal",
+    "pre-proposal": "Pre-proposal", "preproposal": "Pre-proposal",
+    "pre-application": "Pre-application", "preapplication": "Pre-application",
+    "executive summary": "Executive summary", "white paper": "White paper", "concept paper": "Concept paper",
+}
+NEGATIONS = re.compile(r"(not required|not applicable|not accepted|not be accepted|not permitted|\bnone\b|\bn/a\b|not needed)")
+
+
+def fetch_call_text(external_id):
+    try:
+        req = urllib.request.Request(GRANTS_GOV_DETAIL, data=json.dumps({"opportunityId": int(external_id)}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = json.load(r).get("data") or {}
+    except Exception as e:
+        print(f"  ! could not read call {external_id}: {e}", file=sys.stderr)
+        return None
+    parts = []
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and len(x) > 2:
+            parts.append(x)
+    walk(data)
+    text = re.sub(r"<[^>]+>", " ", " \n".join(parts))
+    return re.sub(r"[ \t\r\f\v]+", " ", text)
+
+
+def detect_steps(text):
+    found = []
+    low = (text or "").lower()
+    for term, label in STEP_TERMS.items():
+        for m in re.finditer(re.escape(term), low):
+            after = low[m.end(): m.end() + 70]
+            if NEGATIONS.search(after.split(".")[0]):
+                continue
+            if label not in found:
+                found.append(label)
+            break
+    return found
+
+
+def ai_extract_steps(name, text):
+    if not ai_configured() or not text:
+        return None
+    prompt = (
+        "From this grant call text, list every dated submission step an applicant must or may complete, "
+        "such as a letter of intent, preliminary proposal, executive summary, white paper and the full application. "
+        "Use only dates stated in the text. Reply with only a JSON array of objects with keys "
+        "label (short), date (YYYY-MM-DD), required (true, false, or null if unclear), final (true only for the full application).\n\n"
+        f"Call: {name}\n\nText:\n{text[:12000]}")
+    try:
+        out = _ask_ai(prompt)
+        arr = json.loads(out[out.find("["): out.rfind("]") + 1])
+    except Exception as e:
+        print(f"  ! AI step extraction failed: {e}", file=sys.stderr)
+        return None
+    steps = []
+    for it in arr if isinstance(arr, list) else []:
+        try:
+            d = date.fromisoformat(str(it.get("date"))[:10]).isoformat()
+        except ValueError:
+            continue
+        req = it.get("required")
+        steps.append({"label": str(it.get("label") or "Step")[:60], "date": d,
+                      "required": req if req in (True, False) else None, "final": bool(it.get("final"))})
+    return sorted(steps, key=lambda x: x["date"])[:8] or None
+
+
+def check_steps(today):
+    todo = sb("GET", "grants", {"select": "id,name,external_id,milestones", "source": "eq.Grants.gov",
+                                "steps_checked_at": "is.null", "status": "neq.Closed",
+                                "order": "first_seen.desc", "limit": STEPS_MAX_PER_RUN})
+    flagged = 0
+    for g in todo:
+        text = fetch_call_text(g.get("external_id")) if g.get("external_id") else None
+        patch = {"steps_checked_at": datetime.now(timezone.utc).isoformat()}
+        if text:
+            labels = detect_steps(text)
+            patch["steps_note"] = (
+                "The call text mentions: " + ", ".join(labels).lower() + ". Check whether it is required and when it is due."
+                if labels else "No letter of intent, pre-proposal or similar step mentioned in the call text.")
+            if labels:
+                flagged += 1
+                if not g.get("milestones"):
+                    steps = ai_extract_steps(g["name"], text)
+                    if steps:
+                        patch["milestones"] = steps
+        sb("PATCH", "grants", {"id": f"eq.{g['id']}"}, patch, prefer="return=minimal")
+        time.sleep(0.3)
+    return len(todo), flagged
+
+
 # ───────────────────────── Main ─────────────────────────
 def main():
     today = date.today().isoformat()
@@ -231,6 +340,9 @@ def main():
     cutoff = (date.today() - timedelta(days=CLOSE_AFTER_DAYS)).isoformat()
     sb("PATCH", "grants", {"source": "eq.Grants.gov", "last_seen": f"lt.{cutoff}", "status": "neq.Closed"},
        {"status": "Closed"}, prefer="return=minimal")
+
+    checked, flagged = check_steps(date.today())
+    print(f"Read {checked} call texts; {flagged} mention an earlier step.")
 
     scored = 0
     if ai_configured():

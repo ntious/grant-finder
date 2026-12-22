@@ -93,6 +93,16 @@ Add these in Settings → Secrets and variables → Actions:
 
 The API must be reachable from the internet: GitHub's servers can't use a campus-only network or VPN. Check your university's AI and data policies before connecting it. Anthropic's API also works: set `ANTHROPIC_API_KEY` instead.
 
+## Application steps and missed deadlines
+Many calls have a step before the final deadline: a letter of intent, a preliminary proposal, an executive summary or a white paper. If a required one has passed, you usually can't apply that cycle, even though the final deadline is still ahead.
+
+- Each grant can list its steps with dates, marked **required**, **optional** or **not sure**. The grant card shows them in order, highlights the next one, and the countdown uses that next step's date, not just the final deadline.
+- If a **required** step has passed, the grant moves out of "Open" and shows "⚠ Required step missed". If you did complete it, mark the grant **Preparing** or **Submitted** and it stays in your open list.
+- The weekly search reads the full text of each new Grants.gov call and flags any mention of a letter of intent, pre-proposal, executive summary or white paper. With AI scoring set up, it also pulls out those steps' dates.
+- Add or fix steps yourself: open **Notes** on any grant → *Application steps* → Add step → Save notes.
+
+**Updating an existing database:** run `supabase/migrations/002_application_steps.sql` once in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
+
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.
 - **Too much noise?** Settings → Search filters: a Grants.gov result is kept only if its title contains one of those words. Remove broad words like `data` to tighten it.

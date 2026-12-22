@@ -64,6 +64,9 @@ create table if not exists public.grants (
   ai_score     smallint check (ai_score between 0 and 10),
   ai_reason    text,
   matched_keyword text,
+  milestones   jsonb not null default '[]'::jsonb,   -- steps: [{label, date, required, final}]
+  steps_note   text,
+  steps_checked_at timestamptz,
   first_seen   date not null default current_date,
   last_seen    date not null default current_date,
   created_at   timestamptz not null default now(),

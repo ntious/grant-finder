@@ -116,6 +116,10 @@ window.GFData = (() => {
     if (!live) { demo.settings[key] = value; return; }
     await unwrap(sb.from('settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
   }
+  async function updateGrant(id, patch) {
+    if (!live) { Object.assign(demo.grants.find((g) => g.id === id), patch); return; }
+    await unwrap(sb.from('grants').update(patch).eq('id', id));
+  }
   async function addGrant(g) {
     const today = new Date().toISOString().slice(0, 10);
     const row = Object.assign({ source: 'curated', first_seen: today, last_seen: today }, g);
@@ -127,7 +131,7 @@ window.GFData = (() => {
     get live() { return live; },
     init, signIn, signOut, currentEmail, isAllowed, loadAll,
     saveTracking, removeTracking, addArea, updateArea, deleteArea,
-    addKeyword, updateKeyword, deleteKeyword, saveSetting, addGrant,
+    addKeyword, updateKeyword, deleteKeyword, saveSetting, addGrant, updateGrant,
     onAuthChange: (fn) => { if (sb) sb.auth.onAuthStateChange((_e, s) => fn(s)); },
   };
 })();

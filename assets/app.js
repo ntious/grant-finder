@@ -34,8 +34,17 @@
   }
 
   // ───────── Derive ─────────
+  const DOING = ['Preparing', 'Submitted', 'Awarded'];
+  function stepsOf(g) {
+    let ms = Array.isArray(g.milestones) ? g.milestones.filter((m) => m && m.date) : [];
+    ms = ms.map((m) => Object.assign({}, m));
+    if (g.deadline && !ms.some((m) => m.final)) ms.push({ label: g.status === 'Rolling' ? 'Closes' : 'Final deadline', date: g.deadline, required: true, final: true });
+    ms.forEach((m) => { m.days = daysUntil(m.date); });
+    return ms.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
   function groupOf(g) {
     if (g.status === 'Closed') return 'closed';
+    if (g.missed.length && !(g.track && DOING.includes(g.track.status)) && g.status !== 'Expected' && g.status !== 'Next cycle') return 'missed';
     if (g.status === 'Expected' || g.status === 'Next cycle') return 'watch';
     if (g.days !== null && g.days < 0) return 'passed';
     if (g.status === 'Rolling' || g.days === null) return 'rolling';
@@ -53,8 +62,14 @@
     S.grants = d.grants.map((g) => {
       const x = Object.assign({}, g);
       x.days = daysUntil(g.deadline);
-      x.group = groupOf(x);
       x.track = track.get(g.id) || null;
+      x.steps = stepsOf(g);
+      x.missed = x.steps.filter((m) => m.required === true && !m.final && m.days < 0);
+      x.unsure = x.steps.filter((m) => m.required == null && !m.final && m.days < 0);
+      x.next = x.steps.find((m) => m.days >= 0 && m.required !== false) || x.steps.find((m) => m.days >= 0) || null;
+      x.actionDays = x.next ? x.next.days : x.days;
+      x.actionDate = x.next ? x.next.date : g.deadline;
+      x.group = groupOf(x);
       x.hist = hist.get(g.id) || [];
       x.score = scoreOf(g);
       x.isNew = g.first_seen ? (TODAY - parseD(g.first_seen)) / 86400000 <= NEW_DAYS : false;
@@ -77,12 +92,12 @@
 
   // ───────── Calendar file ─────────
   function downloadICS(g) {
-    const date = (g.track && g.track.internal_deadline) || g.deadline;
+    const date = (g.track && g.track.internal_deadline) || g.actionDate || g.deadline;
     const d = date.replace(/-/g, '');
     const end = new Date(parseD(date).getTime() + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
     const esc = (s) => String(s || '').replace(/([,;\\])/g, '\\$1').replace(/\r?\n/g, ' ');
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-    const label = (g.track && g.track.internal_deadline) ? 'Internal deadline: ' : 'Grant deadline: ';
+    const label = (g.track && g.track.internal_deadline) ? 'Internal deadline: ' : (g.next && !g.next.final ? g.next.label + ': ' : 'Grant deadline: ');
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Grant Finder//EN', 'BEGIN:VEVENT',
       `UID:${g.id}@grant-finder`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${end}`,
       `SUMMARY:${esc(label + g.name)}`, `DESCRIPTION:${esc((g.funder || '') + ' ' + (g.link || ''))}`, `URL:${esc(g.link)}`,
@@ -100,7 +115,7 @@
   function renderDashboard() {
     const G = S.grants;
     const open = G.filter((g) => g.group === 'open' && notRuledOut(g));
-    const due30 = open.filter((g) => g.days <= 30);
+    const due30 = open.filter((g) => g.actionDays != null && g.actionDays <= 30);
     const fresh = G.filter((g) => g.isNew && isActive(g));
     const pipe = G.filter((g) => g.track && PIPE.includes(g.track.status));
     $('k-open').textContent = open.length;
@@ -108,13 +123,16 @@
     $('k-new').textContent = fresh.length;
     $('k-pipe').textContent = pipe.length;
 
-    const next = open.slice().sort((a, b) => a.days - b.days);
+    const next = open.slice().sort((a, b) => a.actionDays - b.actionDays);
     const tk = $('takeaway'); tk.replaceChildren();
     if (next.length) {
       const b = el('b', null, next[0].name);
-      tk.append(`${open.length} open call${open.length === 1 ? '' : 's'}. The next deadline is `, b,
-        ` in ${next[0].days} day${next[0].days === 1 ? '' : 's'} (${fmtD(next[0].deadline)}).`,
+      const n0 = next[0], what = n0.next && !n0.next.final ? `${n0.next.label.toLowerCase()} for ` : 'deadline is ';
+      tk.append(`${open.length} open call${open.length === 1 ? '' : 's'}. The next ${n0.next && !n0.next.final ? 'step is the ' + what : what}`, b,
+        ` in ${n0.actionDays} day${n0.actionDays === 1 ? '' : 's'} (${fmtD(n0.actionDate)}).`,
         fresh.length ? ` ${fresh.length} new this week.` : '');
+      const missedN = G.filter((g) => g.group === 'missed').length;
+      if (missedN) tk.append(` ${missedN} call${missedN === 1 ? '' : 's'} closed to you because a required earlier step has passed.`);
     } else {
       tk.textContent = 'No open deadlines right now. Check the rolling and expected calls on the Grants tab.';
     }
@@ -122,21 +140,21 @@
     const cd = $('countdown'); cd.replaceChildren();
     next.slice(0, 5).forEach((g) => {
       const li = el('li', 'cd-item');
-      const days = el('span', 'cd-days' + (g.days < 30 ? ' bad' : g.days < 60 ? ' warn' : ''), String(g.days));
-      const unit = el('span', 'cd-unit', g.days === 1 ? 'day' : 'days');
+      const days = el('span', 'cd-days' + (g.actionDays < 30 ? ' bad' : g.actionDays < 60 ? ' warn' : ''), String(g.actionDays));
+      const unit = el('span', 'cd-unit', g.actionDays === 1 ? 'day' : 'days');
       const left = el('div', 'cd-left'); left.append(days, unit);
       const body = el('div', 'cd-body');
       const a = el(safeLink(g.link) ? 'a' : 'span', 'cd-name', g.name);
       if (safeLink(g.link)) { a.href = g.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-      const meta = el('div', 'cd-meta', `${fmtD(g.deadline)} · ${g.funder || ''}`);
+      const meta = el('div', 'cd-meta', `${g.next && !g.next.final ? g.next.label + ': ' : ''}${fmtD(g.actionDate)} · ${g.funder || ''}`);
       body.append(a, meta);
       if (g.track) body.append(el('span', 'pill stage', g.track.status));
       li.append(left, body); cd.append(li);
     });
     if (!next.length) cd.append(el('li', 'chart-empty', 'Nothing due right now.'));
 
-    const pts = G.filter((g) => (g.group === 'open' || g.group === 'rolling') && g.deadline && g.days >= 0 && notRuledOut(g))
-      .map((g) => ({ name: g.name, funder: g.funder, area: g.area || 'Other', date: parseD(g.deadline), days: g.days }));
+    const pts = G.filter((g) => (g.group === 'open' || g.group === 'rolling') && g.actionDate && g.actionDays >= 0 && notRuledOut(g))
+      .map((g) => ({ name: (g.next && !g.next.final ? g.next.label + ': ' : '') + g.name, funder: g.funder, area: g.area || 'Other', date: parseD(g.actionDate), days: g.actionDays }));
     C.timeline($('ch-timeline'), pts, colorOf, TODAY);
     C.months($('ch-months'), $('lg-months'), pts.filter((p) => p.days >= 0), S.areaNames, colorOf, TODAY);
 
@@ -188,8 +206,14 @@
     if (safeLink(g.link)) { name.href = g.link; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
     t.append(name, el('div', 'g-funder', g.funder || ''));
     const due = el('div', 'g-due');
-    if (g.deadline) {
-      if (g.group === 'open') due.append(el('span', 'g-days' + (g.days < 30 ? ' bad' : g.days < 60 ? ' warn' : ''), g.days === 0 ? 'today' : `${g.days} day${g.days === 1 ? '' : 's'}`));
+    if (g.group === 'missed') {
+      due.append(el('span', 'g-days bad', 'Step missed'));
+      if (g.deadline) due.append(el('span', 'g-date', 'final ' + fmtD(g.deadline)));
+    } else if (g.next && (g.group === 'open' || g.group === 'rolling')) {
+      const d = g.next.days;
+      due.append(el('span', 'g-days' + (d < 30 ? ' bad' : d < 60 ? ' warn' : ''), d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'}`));
+      due.append(el('span', 'g-date', (g.next.final ? (g.group === 'rolling' ? 'until ' : '') : g.next.label + ' · ') + fmtD(g.next.date)));
+    } else if (g.deadline) {
       due.append(el('span', 'g-date', (g.group === 'rolling' ? 'until ' : '') + fmtD(g.deadline)));
     } else {
       due.append(el('span', 'g-date', g.group === 'rolling' ? 'anytime' : 'date TBA'));
@@ -206,6 +230,31 @@
     if (g.award) tags.append(el('span', 'pill', g.award));
 
     card.append(top, tags);
+    if (g.missed.length) {
+      const m = g.missed[g.missed.length - 1];
+      card.append(el('p', 'g-warn', `⚠ Required step missed: ${m.label} was due ${fmtD(m.date)}. Unless you completed it, you can't apply this cycle.`));
+    } else if (g.unsure.length) {
+      const m = g.unsure[g.unsure.length - 1];
+      card.append(el('p', 'g-caution', `⚠ ${m.label} was due ${fmtD(m.date)}. Check the call to see whether it was required.`));
+    }
+    if (g.steps.length > 1 || (g.steps.length === 1 && !g.steps[0].final)) {
+      const ul = el('ul', 'g-steps');
+      g.steps.forEach((m) => {
+        const past = m.days < 0;
+        let cls = 'step', tag = '';
+        if (past && m.required === true && !m.final) { cls += ' missed'; tag = 'required · passed'; }
+        else if (past) { cls += ' past'; tag = m.required === false ? 'optional · passed' : m.required == null ? 'passed · check if required' : 'passed'; }
+        else if (g.next && m === g.next) { cls += ' next'; tag = `in ${m.days} day${m.days === 1 ? '' : 's'}` + (m.required == null ? ' · check if required' : m.required === false ? ' · optional' : ''); }
+        else { tag = m.required === false ? 'optional' : m.required == null ? 'check if required' : ''; }
+        const li = el('li', cls);
+        li.append(el('span', 'step-date', fmtD(m.date)), el('span', 'step-label', m.label + (m.final && !/final/i.test(m.label) ? ' (final)' : '')));
+        if (tag) li.append(el('span', 'step-tag', tag));
+        ul.append(li);
+      });
+      card.append(ul);
+    } else if (g.steps_note && /mentions/i.test(g.steps_note)) {
+      card.append(el('p', 'g-caution', 'ⓘ ' + g.steps_note));
+    }
     if (!compact && g.eligibility) card.append(el('p', 'g-elig', g.eligibility));
     if (g.ai_reason) card.append(el('p', 'g-why', 'Why it fits: ' + g.ai_reason));
     g.hist.filter((h) => h.field === 'deadline').slice(0, 2).forEach((h) => {
@@ -231,7 +280,7 @@
     notesBtn.type = 'button';
     notesBtn.addEventListener('click', () => { S.open.has(g.id) ? S.open.delete(g.id) : S.open.add(g.id); rerender(); });
     act.append(sel, notesBtn);
-    const calDate = (g.track && g.track.internal_deadline) || g.deadline;
+    const calDate = (g.track && g.track.internal_deadline) || g.actionDate;
     if (calDate && daysUntil(calDate) >= 0) {
       const cal = el('button', 'btn small', '+ Calendar'); cal.type = 'button';
       cal.addEventListener('click', () => downloadICS(g));
@@ -247,16 +296,50 @@
       const l1 = el('label', 'field wide', 'Notes'); l1.append(notes);
       const l2 = el('label', 'field', 'Internal deadline'); l2.append(idl);
       const l3 = el('label', 'field', 'Collaborators'); l3.append(col);
+      // Steps editor: add or remove dated steps (letter of intent, pre-proposal...)
+      const stepsBox = el('div', 'steps-editor wide');
+      stepsBox.append(el('div', 'field-label', 'Application steps (letter of intent, pre-proposal, executive summary…)'));
+      const draft = (Array.isArray(g.milestones) ? g.milestones : []).map((m) => Object.assign({}, m));
+      const listEl = el('ul', 'g-steps edit');
+      const drawDraft = () => {
+        listEl.replaceChildren();
+        draft.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((m) => {
+          const li = el('li', 'step');
+          li.append(el('span', 'step-date', m.date ? fmtD(m.date) : '—'), el('span', 'step-label', m.label + (m.final ? ' (final)' : '')),
+            el('span', 'step-tag', m.required === true ? 'required' : m.required === false ? 'optional' : 'not sure'));
+          const x = el('button', 'kw-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove step ' + m.label);
+          x.addEventListener('click', () => { draft.splice(draft.indexOf(m), 1); drawDraft(); });
+          li.append(x); listEl.append(li);
+        });
+        if (!draft.length) listEl.append(el('li', 'chart-empty', 'No steps yet. The final deadline is shown on its own.'));
+      };
+      drawDraft();
+      const sl = el('input'); sl.placeholder = 'Step, e.g. Letter of intent';
+      const sd = el('input'); sd.type = 'date';
+      const sr = el('select'); [['true', 'Required'], ['false', 'Optional'], ['', 'Not sure']].forEach(([v, t]) => sr.append(new Option(t, v)));
+      const sf = el('label', 'check'); const sfc = el('input'); sfc.type = 'checkbox'; sf.append(sfc, document.createTextNode(' Final'));
+      const sa = el('button', 'btn small', 'Add step'); sa.type = 'button';
+      sa.addEventListener('click', () => {
+        if (!sl.value.trim() || !sd.value) { fail('Give the step a name and a date.'); return; }
+        draft.push({ label: sl.value.trim(), date: sd.value, required: sr.value === '' ? null : sr.value === 'true', final: sfc.checked });
+        sl.value = ''; sd.value = ''; sfc.checked = false; drawDraft();
+      });
+      const addRow = el('div', 'step-add'); addRow.append(sl, sd, sr, sf, sa);
+      stepsBox.append(listEl, addRow);
       const save = el('button', 'btn primary small', 'Save notes'); save.type = 'submit';
       const msg = el('span', 'saved');
       const row = el('div', 'row-end wide'); row.append(save, msg);
-      f.append(l1, l2, l3, row);
+      f.append(l1, l2, l3);
+      f.append(stepsBox, row);
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const ok = await attempt(() => D.saveTracking(g.id, {
-          status: (g.track && g.track.status) || 'Interested',
-          notes: notes.value.trim() || null, internal_deadline: idl.value || null, collaborators: col.value.trim() || null,
-        }));
+        const ok = await attempt(async () => {
+          await D.saveTracking(g.id, {
+            status: (g.track && g.track.status) || 'Interested',
+            notes: notes.value.trim() || null, internal_deadline: idl.value || null, collaborators: col.value.trim() || null,
+          });
+          if (JSON.stringify(draft) !== JSON.stringify(g.milestones || [])) await D.updateGrant(g.id, { milestones: draft });
+        });
         if (ok) { S.open.delete(g.id); await refresh(); }
       });
       card.append(f);
@@ -281,10 +364,10 @@
     let rows = S.grants.filter((g) =>
       (!f.area || g.area === f.area) && (!f.source || g.source === f.source) &&
       (!f.hide || !(g.track && g.track.status === 'Not for me')) &&
-      (f.group === 'all' || (f.group === 'active' ? isActive(g) : f.group === 'passed' ? (g.group === 'passed' || g.group === 'closed') : g.group === f.group)) &&
+      (f.group === 'all' || (f.group === 'active' ? isActive(g) : f.group === 'passed' ? ['passed', 'closed', 'missed'].includes(g.group) : g.group === f.group)) &&
       words.every((w) => g.hay.includes(w)));
     const byDeadline = (a, b) => (a.group === 'open' ? 0 : a.group === 'rolling' ? 1 : 2) - (b.group === 'open' ? 0 : b.group === 'rolling' ? 1 : 2)
-      || (a.days ?? 99999) - (b.days ?? 99999) || a.name.localeCompare(b.name);
+      || (a.actionDays ?? 99999) - (b.actionDays ?? 99999) || a.name.localeCompare(b.name);
     if (f.sort === 'score') rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || byDeadline(a, b));
     else if (f.sort === 'new') rows.sort((a, b) => String(b.first_seen).localeCompare(String(a.first_seen)) || byDeadline(a, b));
     else rows.sort(byDeadline);

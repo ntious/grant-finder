@@ -196,31 +196,64 @@
    "status": "Open",
    "deadline": "2027-01-13",
    "award": "Up to $500K base; up to $1.225M with options",
-   "eligibility": "Tenure-track asst/assoc professor, or tenured within 3 years; no prior YFA. Executive summaries were due Nov 5, 2026: confirm a full proposal is still allowed without one.",
-   "link": "https://www.darpa.mil/work-with-us/communities/academia/young-faculty-award",
+   "eligibility": "Tenure-track asst/assoc professor, or tenured within 3 years; no prior YFA. This year an executive summary submitted by Nov 5, 2026 is required to be eligible to submit a full proposal.",
+   "link": "https://www.darpa.mil/news/2026/young-faculty-award-2027-topics-open-meet-2026-class",
    "fit": "High",
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [
+    {
+     "label": "Executive summary",
+     "date": "2026-11-05",
+     "required": true
+    },
+    {
+     "label": "Questions close",
+     "date": "2027-01-05",
+     "required": false
+    },
+    {
+     "label": "Full proposal",
+     "date": "2027-01-13",
+     "required": true,
+     "final": true
+    }
+   ],
+   "steps_note": null
   },
   {
    "id": "nsf-techaccess-r2",
    "source": "curated",
-   "name": "NSF TechAccess: AI-Ready America, Coordination Hubs round 2 (NSF 26-508)",
+   "name": "NSF TechAccess: AI-Ready America, Coordination Hubs round 3 (NSF 26-508)",
    "funder": "NSF",
    "funder_type": "Federal",
    "area": "Any ML",
    "status": "Open",
-   "deadline": "2027-01-15",
+   "deadline": "2027-07-01",
    "award": "See solicitation",
-   "eligibility": "State/territory AI-readiness hubs: usually a state-level team, not a single-PI research grant.",
+   "eligibility": "State/territory AI-readiness hubs: usually a state-level team, not a single-PI research grant. Round 2 (LOI Dec 15, 2026) has passed.",
    "link": "https://www.nsf.gov/funding/opportunities/techaccess-ai-ready-america/nsf26-508/solicitation",
    "fit": "Low",
    "ai_score": 3,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [
+    {
+     "label": "Letter of intent",
+     "date": "2027-06-01",
+     "required": true
+    },
+    {
+     "label": "Full proposal",
+     "date": "2027-07-01",
+     "required": true,
+     "final": true
+    }
+   ],
+   "steps_note": null
   },
   {
    "id": "nsf-cici",
@@ -238,7 +271,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "nsf-satc",
@@ -256,7 +291,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "nsf-cyberai-sfs",
@@ -274,7 +311,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "nsf-expeditions",
@@ -285,14 +324,28 @@
    "area": "Any ML",
    "status": "Open",
    "deadline": "2027-07-27",
-   "award": "Large multi-institution award",
-   "eligibility": "Full proposal date shown; check the solicitation for any earlier preliminary proposal step.",
+   "award": "Up to $15M over 7 years; 2-4 awards",
+   "eligibility": "A preliminary proposal was required by Dec 2, 2026; full proposals are by invitation only. Biennial: next preliminary round expected Dec 2028.",
    "link": "https://www.nsf.gov/cise/updates/new-funding-opportunity-nsf-expeditions-computing",
    "fit": "Low",
    "ai_score": 3,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [
+    {
+     "label": "Preliminary proposal",
+     "date": "2026-12-02",
+     "required": true
+    },
+    {
+     "label": "Full proposal (by invitation)",
+     "date": "2027-07-27",
+     "required": true,
+     "final": true
+    }
+   ],
+   "steps_note": null
   },
   {
    "id": "nsf-career",
@@ -310,7 +363,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "nsf-ai-datasets",
@@ -328,7 +383,16 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [
+    {
+     "label": "Full proposal",
+     "date": "2027-11-03",
+     "required": true,
+     "final": true
+    }
+   ],
+   "steps_note": "No letter of intent or pre-proposal (checked Dec 21, 2026)."
   },
   {
    "id": "army-arl-baa",
@@ -346,25 +410,35 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "nsf-cise-core",
    "source": "curated",
-   "name": "NSF CISE Core Programs, Small projects (IIS / CNS / CCF)",
+   "name": "NSF CISE Future Computing Research (Future CoRe, NSF 25-543)",
    "funder": "NSF",
    "funder_type": "Federal",
    "area": "Any ML",
    "status": "Rolling",
    "deadline": null,
-   "award": "Up to $600K",
-   "eligibility": "Small projects accepted anytime. Confirm the current CISE Core solicitation number before submitting.",
-   "link": "https://www.nsf.gov/funding/opportunities/computer-information-science-engineering-core-programs/nsf24-589/solicitation",
+   "award": "Varies by project class",
+   "eligibility": "Replaces the old CISE Core Programs (NSF 24-589). Proposals accepted anytime; target dates are the 2nd Thursday of September and 1st Thursday of February.",
+   "link": "https://www.nsf.gov/funding/opportunities/future-core-computer-information-science-engineering-future-computing/nsf25-543/solicitation",
    "fit": "High",
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [
+    {
+     "label": "Target date (proposals accepted anytime)",
+     "date": "2027-02-04",
+     "required": false
+    }
+   ],
+   "steps_note": null
   },
   {
    "id": "nsf-stem-k12",
@@ -382,7 +456,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "usda-afri-dsfas",
@@ -400,7 +476,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "ies-305a",
@@ -418,7 +496,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "army-ai2c-baa",
@@ -436,7 +516,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "amazon-ara",
@@ -454,7 +536,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "google-gara",
@@ -472,7 +556,9 @@
    "ai_score": 8,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "jpm-ai-awards",
@@ -490,7 +576,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gates-gc-ai",
@@ -508,7 +596,9 @@
    "ai_score": 6,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "spencer",
@@ -526,7 +616,9 @@
    "ai_score": 3,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
    "first_seen": "2026-11-23",
-   "last_seen": "2026-12-18"
+   "last_seen": "2026-12-18",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo0",
@@ -544,7 +636,9 @@
    "ai_score": 8,
    "ai_reason": "Directly on ML for network security.",
    "first_seen": "2026-12-10",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo1",
@@ -562,7 +656,21 @@
    "ai_score": 9,
    "ai_reason": "ML on farm sensor data fits your agriculture interest.",
    "first_seen": "2026-12-03",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "steps_note": "The call text mentions: letter of intent. Check whether it is required and when it is due.",
+   "milestones": [
+    {
+     "label": "Letter of intent",
+     "date": "2027-01-29",
+     "required": null
+    },
+    {
+     "label": "Full application",
+     "date": "2027-02-27",
+     "required": true,
+     "final": true
+    }
+   ]
   },
   {
    "id": "gg-demo2",
@@ -580,7 +688,9 @@
    "ai_score": 8,
    "ai_reason": "Applied ML forecasting in agriculture.",
    "first_seen": "2026-12-17",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo3",
@@ -598,7 +708,9 @@
    "ai_score": 7,
    "ai_reason": "Fraud detection is a strong ML-in-finance fit.",
    "first_seen": "2026-11-19",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo4",
@@ -616,7 +728,9 @@
    "ai_score": 6,
    "ai_reason": "Education data analytics; needs an education co-PI.",
    "first_seen": "2026-11-05",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo5",
@@ -634,7 +748,9 @@
    "ai_score": 7,
    "ai_reason": "AI robustness and security evaluation.",
    "first_seen": "2026-12-14",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo6",
@@ -652,7 +768,9 @@
    "ai_score": 4,
    "ai_reason": "Mostly biomedical training; weak fit.",
    "first_seen": "2026-12-17",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo7",
@@ -670,7 +788,9 @@
    "ai_score": 6,
    "ai_reason": "Security of autonomous systems; DoD topic.",
    "first_seen": "2026-12-17",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   },
   {
    "id": "gg-demo8",
@@ -688,7 +808,9 @@
    "ai_score": 5,
    "ai_reason": "Forecasted; data analytics angle.",
    "first_seen": "2026-12-19",
-   "last_seen": "2026-12-19"
+   "last_seen": "2026-12-19",
+   "milestones": [],
+   "steps_note": null
   }
  ],
  "tracking": [
