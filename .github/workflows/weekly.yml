@@ -16,6 +16,10 @@ concurrency:
 jobs:
   search:
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      DIGEST_TO: ${{ secrets.DIGEST_TO }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,13 +29,26 @@ jobs:
 
       - name: Search Grants.gov and update the database
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: leave unset to skip AI scoring
-          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}           # optional
+          # Optional AI fit scoring. Your university's OpenAI-compatible API:
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          # ...or Anthropic's API instead:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
         run: python scripts/weekly_search.py
 
-      - name: Email me the new grants (as a GitHub issue)
+      - name: Email the weekly digest
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          DIGEST_FROM: ${{ vars.DIGEST_FROM }}
+        run: python scripts/send_digest.py
+
+      - name: Notify by GitHub issue (only when no digest email is set up)
         if: hashFiles('new_this_week.md') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
