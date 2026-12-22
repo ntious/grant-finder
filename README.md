@@ -150,7 +150,7 @@ Never commit your email address, a secret key or exported data, especially if yo
 ## How to cite
 If Grant Finder helps your work, please cite it. GitHub shows a **Cite this repository** button (top right of the repository page) with APA and BibTeX, generated from `CITATION.cff`. For example:
 
-> ntious. (2026). *Grant Finder: a readiness-first dashboard for research grant opportunities* (Version 1.0.0) [Computer software]. https://github.com/ntious/grant-finder
+> Isaac K. Nti (2026). *Grant Finder: a readiness-first dashboard for research grant opportunities* (Version 1.0.0) [Computer software]. https://github.com/ntious/grant-finder
 
 ## License
 MIT: see `LICENSE`. Bundled libraries keep their own licenses: d3 (ISC, `assets/vendor/d3.LICENSE`) and supabase-js (MIT, `assets/vendor/supabase.LICENSE`). Grant information comes from Grants.gov and funder websites; always confirm details with the funder.
