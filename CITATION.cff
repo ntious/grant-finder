@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use Grant Finder in your work, please cite it as below."
+title: "Grant Finder: a readiness-first dashboard for research grant opportunities"
+type: software
+authors:
+  - alias: ntious
+    # Replace with your details, for example:
+    # given-names: Firstname
+    # family-names: Lastname
+    # affiliation: "University of Cincinnati"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+repository-code: "https://github.com/ntious/grant-finder"
+url: "https://ntious.github.io/grant-finder/"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-21"
+abstract: >-
+  Grant Finder searches Grants.gov weekly for research funding that matches a
+  researcher's keywords, stores results in a private Supabase (Postgres)
+  database, and ranks opportunities by readiness before fit: application steps
+  such as letters of intent and pre-proposals, eligibility rules, verification
+  dates and pending deadlines. It includes a dashboard, an application pipeline
+  and a weekly decision email.
+keywords:
+  - research funding
+  - grants
+  - Grants.gov
+  - machine learning
+  - research administration
+  - dashboard

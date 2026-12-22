@@ -137,6 +137,24 @@ python -m http.server 8000
 ```
 Open http://localhost:8000 to see the app in demo mode with sample data (names starting "Sample:" are invented). Changes aren't saved in demo mode.
 
+## Use this for your own grants
+Grant Finder is free to reuse under the MIT license. To run your own copy:
+
+1. **Get a copy:** on GitHub press **Fork** (or **Use this template**, if shown). Your copy is independent: it can't see this project's database, secrets or pipeline, and this project can't see yours.
+2. **Point it at your own database:** create your own free Supabase project and follow "Set it up" above, then replace the URL and key in `assets/config.js` with yours. Until you do, the site runs in demo mode with sample data.
+3. **Make it yours:** change the research areas and keywords in the app's Settings page (or in `supabase/seed.sql` before the first run), fill in Settings → Eligibility, and edit the hand-picked grants.
+4. **Turn on the weekly job:** in your copy go to **Actions** and enable workflows (GitHub turns scheduled workflows off in forks), add your own secrets, and set **Settings → Pages → Source** to GitHub Actions.
+
+Never commit your email address, a secret key or exported data, especially if your copy is public.
+
+## How to cite
+If Grant Finder helps your work, please cite it. GitHub shows a **Cite this repository** button (top right of the repository page) with APA and BibTeX, generated from `CITATION.cff`. For example:
+
+> ntious. (2026). *Grant Finder: a readiness-first dashboard for research grant opportunities* (Version 1.0.0) [Computer software]. https://github.com/ntious/grant-finder
+
+## License
+MIT: see `LICENSE`. Bundled libraries keep their own licenses: d3 (ISC, `assets/vendor/d3.LICENSE`) and supabase-js (MIT, `assets/vendor/supabase.LICENSE`). Grant information comes from Grants.gov and funder websites; always confirm details with the funder.
+
 ## Files
 | Path | What it is |
 |---|---|
@@ -152,6 +170,7 @@ Open http://localhost:8000 to see the app in demo mode with sample data (names s
 | `supabase/migrations/` | Updates for an existing database, run in number order |
 | `.github/workflows/` (starts in `setup/workflows/`) | Weekly search, keep-awake ping, site publishing |
 | `demo/demo-data.json` | Sample data for demo mode |
+| `LICENSE`, `CITATION.cff` | MIT license and citation details |
 
 ## What's public and what's private
 This repository is public so others can reuse the code. Your personal workspace is not in it.
