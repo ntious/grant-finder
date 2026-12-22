@@ -31,7 +31,7 @@ Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly se
 1. Sign up at https://supabase.com and create a new project (Free plan). Save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and press **Run**.
 3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads 5 research areas, 21 keywords, search settings and 19 hand-picked grants, with their application steps. **Don't commit the edited file**: the repository is public.
-4. Run `supabase/migrations/002_application_steps.sql`, then `supabase/migrations/003_readiness.sql`, the same way.
+4. Run the files in `supabase/migrations/` the same way, in number order: `002_application_steps.sql`, `003_readiness.sql`, `004_step_completion.sql`.
 
 ### 2. Create your login
 1. **Authentication → Users → Add user → Create new user**: same email as in step 1.3, a strong password, and tick **Auto Confirm User**.
@@ -97,7 +97,7 @@ The API must be reachable from the internet: GitHub's servers can't use a campus
 ## Ready to apply vs. good fit
 A high fit score doesn't mean you can apply. The dashboard puts readiness first:
 
-- **Actionable now** lists only calls you can still apply to: no required step missed, not ruled out by your eligibility, date confirmed, and not one you marked "Not for me". It's sorted by the next *required* step, then by fit. Each entry shows that step's date and submission time (for example "5:00 p.m. submitting organization's local time"), the funder link, your eligibility, and when the record was last verified.
+- **Actionable now** lists only calls you can still apply to: no required step missed (or you marked it done), eligibility confirmed or not restricted ("Check eligibility" grants wait under Needs checking until you fill in Settings → Eligibility), date confirmed, and not one you marked "Not for me". It's sorted by the next *required* step, then by fit. Each entry shows that step's date and submission time (for example "5:00 p.m. submitting organization's local time"), the funder link, your eligibility, and when the record was last verified.
 - **Date pending:** if a deadline is being revised (an amendment, "dates to be announced"), press *Mark date pending* on the grant. The countdown becomes "Date pending" and the grant leaves Actionable now until you press *Date confirmed*. Grants.gov forecasts are marked "est." and are never actionable.
 - **Eligibility:** fill in Settings → Eligibility (rank, tenure status, year tenured). Grants with rules the app can check, such as NSF CAREER (untenured only) and DARPA YFA (tenure-track or tenured within 3 years), are marked Eligible or Not eligible. Without your profile they say "Check eligibility".
 - **Last verified:** hand-picked grants show when they were last checked against the official call. After 30 days they appear under **Needs checking**; press *Mark verified today* after you recheck. Grants.gov results show when the weekly search last saw them.
@@ -107,11 +107,11 @@ A high fit score doesn't mean you can apply. The dashboard puts readiness first:
 Many calls have a step before the final deadline: a letter of intent, a preliminary proposal, an executive summary or a white paper. If a required one has passed, you usually can't apply that cycle, even though the final deadline is still ahead.
 
 - Each grant can list its steps with dates, marked **required**, **optional** or **not sure**. The grant card shows them in order, highlights the next one, and the countdown uses that next step's date, not just the final deadline.
-- If a **required** step has passed, the grant moves out of "Open" and shows "⚠ Required step missed". If you did complete it, mark the grant **Preparing** or **Submitted** and it stays in your open list.
+- If a **required** step has passed, the grant moves out of "Open" and shows "⚠ Required step missed". If you did complete it, press **Mark done** next to that step. Changing the pipeline stage (Preparing, Submitted) does **not** clear a missed step: the stage isn't proof the step was submitted.
 - The weekly search reads the full text of each new Grants.gov call and flags any mention of a letter of intent, pre-proposal, executive summary or white paper. With AI scoring set up, it also pulls out those steps' dates.
 - Add or fix steps yourself: open **Notes** on any grant → *Application steps* → Add step → Save notes.
 
-**Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, then 003), in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
+**Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, 003, 004), in Supabase's SQL Editor. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
 
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.

@@ -41,7 +41,7 @@ STALE_DAYS = 30
 def load_live():
     from weekly_search import sb, sb_all
     grants = sb_all("grants", {"select": "*"})
-    tracking = sb("GET", "tracking", {"select": "grant_id,status,notes,internal_deadline"})
+    tracking = sb("GET", "tracking", {"select": "*"})
     runs = sb("GET", "runs", {"select": "started_at,finished_at,new_grants,updated", "order": "started_at.asc", "limit": 60})
     history = sb("GET", "grant_history", {"select": "grant_id,field,old_value,new_value,changed_at", "order": "changed_at.desc", "limit": 200})
     settings = {r["key"]: r["value"] for r in sb("GET", "settings", {"select": "key,value"})}
@@ -104,19 +104,20 @@ def prepare(grants, tracking, settings, today):
         steps = [dict(m) for m in (g.get("milestones") or []) if isinstance(m, dict) and m.get("date")]
         if g.get("deadline") and not any(m.get("final") for m in steps):
             steps.append({"label": "Final deadline", "date": g["deadline"], "required": True, "final": True})
+        done = set((g["track"] or {}).get("steps_done") or [])
         for m in steps:
             m["days"] = days_until(m["date"], today)
+            m["done"] = f"{m['label']}|{m['date']}" in done
         steps.sort(key=lambda m: m["date"])
-        g["missed"] = [m for m in steps if m.get("required") is True and not m.get("final") and m["days"] < 0]
-        g["unsure"] = [m for m in steps if m.get("required") is None and not m.get("final") and m["days"] < 0]
-        g["next"] = (next((m for m in steps if m["days"] >= 0 and m.get("required") is not False), None)
-                     or next((m for m in steps if m["days"] >= 0), None))
+        g["missed"] = [m for m in steps if m.get("required") is True and not m.get("final") and m["days"] < 0 and not m["done"]]
+        g["unsure"] = [m for m in steps if m.get("required") is None and not m.get("final") and m["days"] < 0 and not m["done"]]
+        g["next"] = (next((m for m in steps if m["days"] >= 0 and m.get("required") is not False and not m["done"]), None)
+                     or next((m for m in steps if m["days"] >= 0 and not m["done"]), None))
         g["action_days"] = g["next"]["days"] if g["next"] else g["days"]
-        doing = g["track"] and g["track"]["status"] in DOING
         st = g.get("status")
         if st == "Closed":
             grp = "closed"
-        elif g["missed"] and not doing and st not in ("Expected", "Next cycle"):
+        elif g["missed"] and st not in ("Expected", "Next cycle"):  # only marking the step done clears this
             grp = "missed"
         elif st in ("Expected", "Next cycle"):
             grp = "watch"
@@ -129,7 +130,7 @@ def prepare(grants, tracking, settings, today):
         g["group"] = grp
         g["elig"], g["elig_reason"] = eligibility_of(g, profile, today)
         g["verified"] = g.get("last_seen") if g.get("source") == "Grants.gov" else (g.get("verified_at") or g.get("first_seen"))
-        g["actionable"] = (grp in ("open", "rolling") and not g["ruled_out"] and g["elig"] != "no"
+        g["actionable"] = (grp in ("open", "rolling") and not g["ruled_out"] and g["elig"] in ("yes", "none")
                            and g.get("date_status") not in ("pending", "estimated") and bool(g["next"])
                            and g["next"].get("required") is not False)
         checks = []
@@ -276,7 +277,7 @@ def render(c, today, url, include_notes):
 <div style="font-size:20px;font-weight:700">Grant Finder</div>
 <div style="opacity:.85;font-size:14px">Week of {today:%B} {today.day}, {today.year}</div></div>
 <div style="background:#fff;border-radius:0 0 12px 12px;padding:4px 22px 22px">
-{section("1. Act on these", "You can still apply: no required step missed, eligibility not ruled out, date confirmed. Soonest required step first.", act_html)}
+{section("1. Act on these", "You can still apply: no required step missed, eligibility confirmed or not restricted, date confirmed. Soonest required step first.", act_html)}
 {section("2. What changed", "Last 7 days.", changed_html)}
 {section("3. Needs checking", "Confirm these on the funder's page.", check_html)}
 {section("4. Your pipeline", "Stage and next date." + ("" if include_notes else " Your notes stay on the dashboard."), pipe_html)}

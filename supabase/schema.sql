@@ -123,6 +123,7 @@ create table if not exists public.tracking (
   notes              text,
   internal_deadline  date,
   collaborators      text,
+  steps_done         jsonb not null default '[]'::jsonb,  -- steps you completed: ["label|date"]
   updated_at         timestamptz not null default now()
 );
 

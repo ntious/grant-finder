@@ -222,3 +222,7 @@ main { padding-top: 18px; padding-bottom: 28px; }
 .needs-check li { background: var(--soft); border-radius: 10px; padding: 10px 12px; }
 .nc-name { font-weight: 600; font-size: .88rem; text-decoration: none; }
 .nc-why { font-size: .8rem; color: var(--warn); margin-top: 3px; }
+
+.g-steps .step.done .step-label { color: var(--ok); }
+.g-steps .step.done .step-tag { color: var(--ok); }
+.step-done { font-size: .78rem; white-space: nowrap; }

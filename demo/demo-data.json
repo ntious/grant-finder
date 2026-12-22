@@ -233,7 +233,7 @@
   {
    "id": "nsf-techaccess-r2",
    "source": "curated",
-   "name": "NSF TechAccess: AI-Ready America, Coordination Hubs round 3 (NSF 26-508)",
+   "name": "NSF TechAccess: AI-Ready America, Coordination Hubs (NSF 26-508; revised solicitation coming)",
    "funder": "NSF",
    "funder_type": "Federal",
    "area": "Any ML",
@@ -241,7 +241,7 @@
    "deadline": "2027-07-01",
    "award": "See solicitation",
    "eligibility": "State/territory AI-readiness hubs: usually a state-level team, not a single-PI research grant. Round 2 (LOI Dec 15, 2026) has passed.",
-   "link": "https://www.nsf.gov/funding/opportunities/techaccess-ai-ready-america/nsf26-508/solicitation",
+   "link": "https://www.nsf.gov/funding/opportunities/techaccess-ai-ready-america",
    "fit": "Low",
    "ai_score": 3,
    "ai_reason": "Demo score based on the hand-picked fit rating.",
@@ -260,13 +260,13 @@
      "final": true
     }
    ],
-   "steps_note": null,
+   "steps_note": "NSF notice (Dec 10, 2026): an updated solicitation will revise the letter-of-intent and full-proposal deadlines, including round two. Dates below are from the current call and may change.",
    "verified_at": "2026-12-21",
    "deadline_time": "5:00 p.m. submitting organization's local time",
    "eligibility_rules": {
     "team_not_individual": true
    },
-   "date_status": "confirmed"
+   "date_status": "pending"
   },
   {
    "id": "nsf-cici",
@@ -939,7 +939,8 @@
    "notes": "Draft aims page; ask Dr. Lee to co-PI.",
    "internal_deadline": "2027-01-15",
    "collaborators": "Dr. Lee",
-   "updated_at": "2026-12-18T15:00:00Z"
+   "updated_at": "2026-12-18T15:00:00Z",
+   "steps_done": []
   },
   {
    "grant_id": "nsf-cici",
@@ -947,7 +948,8 @@
    "notes": "Fits the AI data-integrity track.",
    "internal_deadline": null,
    "collaborators": null,
-   "updated_at": "2026-12-18T15:00:00Z"
+   "updated_at": "2026-12-18T15:00:00Z",
+   "steps_done": []
   },
   {
    "grant_id": "usda-afri-dsfas",
@@ -955,7 +957,8 @@
    "notes": "Watch for the FY27 notice.",
    "internal_deadline": null,
    "collaborators": null,
-   "updated_at": "2026-12-18T15:00:00Z"
+   "updated_at": "2026-12-18T15:00:00Z",
+   "steps_done": []
   },
   {
    "grant_id": "amazon-ara",
@@ -963,7 +966,8 @@
    "notes": "Submitted spring cycle.",
    "internal_deadline": null,
    "collaborators": null,
-   "updated_at": "2026-12-10T15:00:00Z"
+   "updated_at": "2026-12-10T15:00:00Z",
+   "steps_done": []
   },
   {
    "grant_id": "nsf-techaccess-r2",
@@ -971,7 +975,8 @@
    "notes": "State-level hub.",
    "internal_deadline": null,
    "collaborators": null,
-   "updated_at": "2026-12-18T15:00:00Z"
+   "updated_at": "2026-12-18T15:00:00Z",
+   "steps_done": []
   }
  ],
  "history": [

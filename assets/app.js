@@ -44,7 +44,7 @@
   }
   function groupOf(g) {
     if (g.status === 'Closed') return 'closed';
-    if (g.missed.length && !(g.track && DOING.includes(g.track.status)) && g.status !== 'Expected' && g.status !== 'Next cycle') return 'missed';
+    if (g.missed.length && g.status !== 'Expected' && g.status !== 'Next cycle') return 'missed';  // only marking the step done clears this, not the pipeline stage
     if (g.status === 'Expected' || g.status === 'Next cycle') return 'watch';
     if (g.days !== null && g.days < 0) return 'passed';
     if (g.status === 'Rolling' || g.days === null) return 'rolling';
@@ -64,9 +64,11 @@
       x.days = daysUntil(g.deadline);
       x.track = track.get(g.id) || null;
       x.steps = stepsOf(g);
-      x.missed = x.steps.filter((m) => m.required === true && !m.final && m.days < 0);
-      x.unsure = x.steps.filter((m) => m.required == null && !m.final && m.days < 0);
-      x.next = x.steps.find((m) => m.days >= 0 && m.required !== false) || x.steps.find((m) => m.days >= 0) || null;
+      const done = new Set((x.track && Array.isArray(x.track.steps_done)) ? x.track.steps_done : []);
+      x.steps.forEach((m) => { m.key = `${m.label}|${m.date}`; m.done = done.has(m.key); });
+      x.missed = x.steps.filter((m) => m.required === true && !m.final && m.days < 0 && !m.done);
+      x.unsure = x.steps.filter((m) => m.required == null && !m.final && m.days < 0 && !m.done);
+      x.next = x.steps.find((m) => m.days >= 0 && m.required !== false && !m.done) || x.steps.find((m) => m.days >= 0 && !m.done) || null;
       x.actionDays = x.next ? x.next.days : x.days;
       x.actionDate = x.next ? x.next.date : g.deadline;
       x.group = groupOf(x);
@@ -125,7 +127,7 @@
     if (!g.deadline_time && g.next && g.next.required !== false && g.actionDays != null && g.actionDays <= 30) out.push('Submission time and time zone not recorded. Check the call.');
     return out;
   }
-  const isActionable = (g) => (g.group === 'open' || g.group === 'rolling') && notRuledOut(g) && g.elig.state !== 'no'
+  const isActionable = (g) => (g.group === 'open' || g.group === 'rolling') && notRuledOut(g) && (g.elig.state === 'yes' || g.elig.state === 'none')
     && g.date_status !== 'pending' && g.date_status !== 'estimated' && g.next && g.next.required !== false;
   const isActive = (g) => g.group === 'open' || g.group === 'rolling' || g.group === 'watch';
   const notRuledOut = (g) => !(g.track && (g.track.status === 'Not for me' || g.track.status === 'Declined'));
@@ -301,7 +303,7 @@
     card.append(top, tags);
     if (g.missed.length) {
       const m = g.missed[g.missed.length - 1];
-      card.append(el('p', 'g-warn', `⚠ Required step missed: ${m.label} was due ${fmtD(m.date)}. Unless you completed it, you can't apply this cycle.`));
+      card.append(el('p', 'g-warn', `⚠ Required step missed: ${m.label} was due ${fmtD(m.date)}. Unless you completed it, you can't apply this cycle. If you did submit it, press "Mark done" next to it below.`));
     } else if (g.unsure.length) {
       const m = g.unsure[g.unsure.length - 1];
       card.append(el('p', 'g-caution', `⚠ ${m.label} was due ${fmtD(m.date)}. Check the call to see whether it was required.`));
@@ -311,13 +313,26 @@
       g.steps.forEach((m) => {
         const past = m.days < 0;
         let cls = 'step', tag = '';
-        if (past && m.required === true && !m.final) { cls += ' missed'; tag = 'required · passed'; }
+        if (m.done) { cls += ' done'; tag = '✓ you marked this done'; }
+        else if (past && m.required === true && !m.final) { cls += ' missed'; tag = 'required · passed'; }
         else if (past) { cls += ' past'; tag = m.required === false ? 'optional · passed' : m.required == null ? 'passed · check if required' : 'passed'; }
         else if (g.next && m === g.next) { cls += ' next'; tag = `in ${m.days} day${m.days === 1 ? '' : 's'}` + (m.required == null ? ' · check if required' : m.required === false ? ' · optional' : ''); }
         else { tag = m.required === false ? 'optional' : m.required == null ? 'check if required' : ''; }
         const li = el('li', cls);
         li.append(el('span', 'step-date', fmtD(m.date)), el('span', 'step-label', m.label + (m.final && !/final/i.test(m.label) ? ' (final)' : '')));
         if (tag) li.append(el('span', 'step-tag', tag));
+        if (!m.final && m.required !== false) {
+          const b = el('button', 'linkish step-done', m.done ? 'Undo' : 'Mark done'); b.type = 'button';
+          b.setAttribute('aria-label', (m.done ? 'Undo done for ' : 'Mark done: ') + m.label);
+          b.addEventListener('click', async () => {
+            const cur = new Set((g.track && Array.isArray(g.track.steps_done)) ? g.track.steps_done : []);
+            m.done ? cur.delete(m.key) : cur.add(m.key);
+            const ok = await attempt(() => D.saveTracking(g.id, Object.assign(
+              g.track ? {} : { status: 'Interested' }, { steps_done: [...cur] })));
+            if (ok) await refresh();
+          });
+          li.append(b);
+        } else li.append(el('span'));
         ul.append(li);
       });
       card.append(ul);
