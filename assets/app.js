@@ -736,6 +736,7 @@
       e.preventDefault();
       const label = $('watch-label').value.trim(), url = $('watch-url').value.trim();
       if (!label || !/^https?:\/\//i.test(url)) { fail('Give the page a name and a full address starting with https://'); return; }
+      if (/^https?:\/\/([^/]*\.)?sam\.gov(\/|$|:)/i.test(url)) { fail("SAM.gov's terms don't allow automated reading of its website. The weekly SAM.gov search (official API) already covers it."); return; }
       if (await attempt(() => D.addWatch(label, url, $('watch-type').value || null), $('watch-saved'))) { e.target.reset(); await refresh(); }
     });
     $('imp-file').addEventListener('change', async (e) => {

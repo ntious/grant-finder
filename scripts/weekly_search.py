@@ -470,6 +470,11 @@ def ai_calls_from_page(label, url, added, areas):
     return [c for c in calls if isinstance(c, dict) and (c.get("name") or "").strip()][:10]
 
 
+def is_sam_site(url):
+    host = urllib.parse.urlparse(url).hostname or ""
+    return host == "sam.gov" or host.endswith(".sam.gov")
+
+
 def check_watch_pages(today, areas, existing_names, errors):
     try:
         pages = sb("GET", "watch_pages", {"select": "*", "enabled": "eq.true", "order": "id"})
@@ -482,6 +487,10 @@ def check_watch_pages(today, areas, existing_names, errors):
     now = datetime.now(timezone.utc).isoformat()
     for p in pages:
         patch = {"checked_at": now}
+        if is_sam_site(p["url"]):   # SAM.gov's terms forbid automated reading of its website
+            sb("PATCH", "watch_pages", {"id": f"eq.{p['id']}"},
+               {"checked_at": now, "check_status": "error:SAM.gov pages can't be watched; the SAM.gov search covers it"}, prefer="return=minimal")
+            continue
         try:
             raw, ctype = fetch_page(p["url"])
             text = page_text(raw, ctype)
