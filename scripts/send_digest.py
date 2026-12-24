@@ -35,6 +35,7 @@ DOING = ("Preparing", "Submitted", "Awarded")
 PIPE = ("Interested", "Preparing", "Submitted")
 RULED_OUT = ("Not for me", "Declined")
 STALE_DAYS = 30
+AUTO_SOURCES = ("Grants.gov", "SAM.gov")   # same as weekly_search.py
 
 
 # ───────────────────────── Data ─────────────────────────
@@ -45,13 +46,18 @@ def load_live():
     runs = sb("GET", "runs", {"select": "started_at,finished_at,new_grants,updated", "order": "started_at.asc", "limit": 60})
     history = sb("GET", "grant_history", {"select": "grant_id,field,old_value,new_value,changed_at", "order": "changed_at.desc", "limit": 200})
     settings = {r["key"]: r["value"] for r in sb("GET", "settings", {"select": "key,value"})}
-    return grants, tracking, runs, history, settings
+    try:
+        pages = sb("GET", "watch_pages", {"select": "label,url,new_lines,changed_at", "enabled": "eq.true", "reviewed": "eq.false"})
+    except RuntimeError:  # before migration 006
+        pages = []
+    return grants, tracking, runs, history, settings, pages
 
 
 def load_sample():
     with open(os.path.join(HERE, "..", "demo", "demo-data.json"), encoding="utf-8") as f:
         d = json.load(f)
-    return d["grants"], d["tracking"], d["runs"], d["history"], d["settings"]
+    pages = [w for w in d.get("watch_pages", []) if w.get("enabled") and w.get("reviewed") is False]
+    return d["grants"], d["tracking"], d["runs"], d["history"], d["settings"], pages
 
 
 # ───────────────────────── Same readiness rules as the website ─────────────────────────
@@ -129,7 +135,7 @@ def prepare(grants, tracking, settings, today):
             grp = "open"
         g["group"] = grp
         g["elig"], g["elig_reason"] = eligibility_of(g, profile, today)
-        g["verified"] = g.get("last_seen") if g.get("source") == "Grants.gov" else (g.get("verified_at") or g.get("first_seen"))
+        g["verified"] = g.get("last_seen") if g.get("source") in AUTO_SOURCES else (g.get("verified_at") or g.get("first_seen"))
         g["actionable"] = (grp in ("open", "rolling") and not g["ruled_out"] and g["elig"] in ("yes", "none")
                            and g.get("date_status") not in ("pending", "estimated") and bool(g["next"])
                            and g["next"].get("required") is not False)
@@ -149,13 +155,15 @@ def prepare(grants, tracking, settings, today):
             checks.append(f"Funder link now redirects to {ls[11:]}. Check that page still describes this call.")
         elif ls.startswith("broken:"):
             checks.append(f"Funder link is broken (HTTP {ls[7:]}). Find the call's new page.")
-        if active and g.get("source") != "Grants.gov" and g["verified"] and (today - date.fromisoformat(str(g["verified"])[:10])).days > STALE_DAYS:
+        if g.get("source") == "Watched page" and not g.get("verified_at"):
+            checks.append("Found automatically on a watched page: confirm the details.")
+        if active and g.get("source") not in AUTO_SOURCES and g["verified"] and (today - date.fromisoformat(str(g["verified"])[:10])).days > STALE_DAYS:
             checks.append(f"Not verified since {fmt_date(g['verified'])}.")
         g["checks"] = checks if (active or grp == "missed") and not g["ruled_out"] else []
     return grants
 
 
-def build(grants, tracking, runs, history, settings, today):
+def build(grants, tracking, runs, history, settings, pages, today):
     prepare(grants, tracking, settings, today)
     by_id = {g["id"]: g for g in grants}
     act = sorted([g for g in grants if g["actionable"] and g["action_days"] is not None and g["action_days"] <= 60],
@@ -181,7 +189,7 @@ def build(grants, tracking, runs, history, settings, today):
             pipe.append((days_until(when, today), when, g))
     pipe.sort(key=lambda x: x[0] if x[0] is not None else 9999)
     last = next((r for r in reversed(runs) if r.get("finished_at")), None)
-    return {"act": act, "changed": changed, "new": new, "check": check, "pipe": pipe, "last": last,
+    return {"act": act, "changed": changed, "new": new, "check": check, "pipe": pipe, "last": last, "pages": pages or [],
             "actionable_total": sum(1 for g in grants if g["actionable"])}
 
 
@@ -190,8 +198,8 @@ def subject_for(c, today):
     parts = [f"{len(c['act'])} to act on"]
     if c["changed"] or c["new"]:
         parts.append(f"{len(c['changed']) + len(c['new'])} changed or new")
-    if c["check"]:
-        parts.append(f"{len(c['check'])} to check")
+    if c["check"] or c["pages"]:
+        parts.append(f"{len(c['check']) + len(c['pages'])} to check")
     return "Grant Finder, %s %d: " % (f"{today:%b}", today.day) + ", ".join(parts)
 
 
@@ -256,6 +264,10 @@ def render(c, today, url, include_notes):
     changed_html = f'<ul style="padding-left:18px;margin:0;font-size:14px">{"".join(items)}</ul>' if items else empty("No changes this week.")
 
     chk = []
+    for w in c["pages"]:
+        lines = "".join(f'<div style="color:{MUTED};font-size:12px">{e(str(l)[:160])}</div>' for l in (w.get("new_lines") or [])[:3])
+        chk.append(f'<li style="margin:8px 0"><a href="{e(w["url"])}" style="color:{G};font-weight:600">Page changed: {e(w["label"])}</a>'
+                   f'<div style="color:{WARN};font-size:13px">New text this week. Is there a new call?</div>{lines}</li>')
     for g in c["check"]:
         reasons = "".join(f'<div style="color:{WARN};font-size:13px">{e(r)}</div>' for r in g["checks"])
         chk.append(f'<li style="margin:8px 0">{link(g)}{reasons}</li>')
@@ -304,7 +316,8 @@ def as_text(c, today, url, include_notes):
     L += [f"- New: {g['name']} ({g.get('funder') or ''})" for g in c["new"][:5]]
     if not c["changed"] and not c["new"]:
         L.append("- no changes")
-    L += ["", "3. NEEDS CHECKING"] + ([f"- {g['name']}: " + " ".join(g["checks"]) for g in c["check"]] or ["- nothing"])
+    L += ["", "3. NEEDS CHECKING"] + ([f"- Page changed: {w['label']} {w['url']}" for w in c["pages"]]
+                                      + [f"- {g['name']}: " + " ".join(g["checks"]) for g in c["check"]] or ["- nothing"])
     L += ["", "4. YOUR PIPELINE"]
     for dd, when, g in c["pipe"][:8]:
         L.append(f"- [{g['track']['status']}] {g['name']}" + (f" | {fmt_date(when)}" if when else "")

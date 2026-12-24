@@ -11,12 +11,19 @@
 4. Optional: if an AI service is configured (your university's OpenAI-compatible
    API via AI_BASE_URL/AI_API_KEY/AI_MODEL, or ANTHROPIC_API_KEY), scores how well
    each unscored grant fits your research profile (0-10, with a one-line reason).
-5. Records the run and writes new_this_week.md for the GitHub issue email.
+5. Optional: with SAM_API_KEY (free, from SAM.gov), searches SAM.gov for research
+   announcements (BAAs) that are posted there and not on Grants.gov.
+6. Checks your watched pages (university internal funding, state portals, company
+   award pages) and flags any that changed; with AI set up, pulls out new calls.
+7. Records the run and writes new_this_week.md for the GitHub issue email.
 
 Environment: SUPABASE_URL, SUPABASE_SERVICE_KEY (required);
-             AI_BASE_URL, AI_API_KEY, AI_MODEL or ANTHROPIC_API_KEY, ANTHROPIC_MODEL (optional).
+             AI_BASE_URL, AI_API_KEY, AI_MODEL or ANTHROPIC_API_KEY, ANTHROPIC_MODEL,
+             SAM_API_KEY (optional).
 Standard library only.
 """
+import hashlib
+import html
 import json
 import os
 import re
@@ -34,6 +41,7 @@ ANTHROPIC = "https://api.anthropic.com/v1/messages"
 CLOSE_AFTER_DAYS = 21          # a Grants.gov grant unseen this long is marked Closed
 AI_MAX_PER_RUN = 60            # cap on grants scored per run (keeps cost to cents)
 NEW_MD = os.environ.get("NEW_MD_PATH", "new_this_week.md")
+AUTO_SOURCES = ("Grants.gov", "SAM.gov")   # found by the weekly search; everything else you keep by hand
 
 
 # ───────────────────────── Supabase REST helpers ─────────────────────────
@@ -291,7 +299,7 @@ def check_link(url):
 
 def check_links():
     cutoff = (datetime.now(timezone.utc) - timedelta(days=LINK_RECHECK_DAYS)).isoformat()
-    rows = sb("GET", "grants", {"select": "id,link,link_checked_at", "source": "neq.Grants.gov", "status": "neq.Closed"})
+    rows = sb("GET", "grants", {"select": "id,link,link_checked_at", "source": "not.in.(Grants.gov,SAM.gov)", "status": "neq.Closed"})
     flagged = 0
     for g in rows:
         if not g.get("link") or not str(g["link"]).startswith(("http://", "https://")):
@@ -304,6 +312,217 @@ def check_links():
            {"link_status": status, "link_checked_at": datetime.now(timezone.utc).isoformat()}, prefer="return=minimal")
         time.sleep(0.3)
     return flagged
+
+# ───────────────────────── SAM.gov (optional) ─────────────────────────
+# Many Defense and Homeland Security research announcements (BAAs) are posted on
+# SAM.gov, not Grants.gov. Its public API needs a free key from SAM.gov → Account
+# Details → Public API Key. A personal key without a SAM.gov role allows only about
+# 10 requests a day, so each run makes a few broad requests and filters them here.
+SAM_API = "https://api.sam.gov/opportunities/v2/search"
+SAM_MAX_CALLS = 6
+SAM_SKIP_TYPES = ("award", "justification", "surplus", "intent to bundle")
+SAM_RESEARCH = re.compile(r"broad agency announcement|\bbaa\b|research announcement|\bresearch\b", re.I)
+
+
+def sam_queries(settings):
+    """The broad requests made each week; change them in the sam_queries setting."""
+    return settings.get("sam_queries") or [
+        {"title": "Broad Agency Announcement"},
+        {"title": "Research Announcement"},
+        {"ncode": "541715"},   # R&D in physical, engineering and life sciences (includes computer science)
+        {"ncode": "541720"},   # R&D in social sciences and humanities
+    ]
+
+
+def sam_get(params, key):
+    q = dict(params, api_key=key)
+    req = urllib.request.Request(SAM_API + "?" + urllib.parse.urlencode(q), headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+
+def sam_record(n, kw_areas, words, today):
+    """Turn a SAM.gov notice into a grant row, or None if it isn't a fit."""
+    title = (n.get("title") or "").strip()
+    ntype = (n.get("type") or n.get("baseType") or "").lower()
+    if not title or any(t in ntype for t in SAM_SKIP_TYPES):
+        return None
+    low = f" {title.lower()} "
+    match = next(((kw, area) for kw, area in kw_areas if kw.lower() in low), None)
+    if not match and not (SAM_RESEARCH.search(title) and relevant(title, words)) \
+            and not re.search(r"broad agency announcement|\bbaa\b", title, re.I):
+        return None
+    rdl = (n.get("responseDeadLine") or "").strip()
+    deadline = rdl[:10] if re.match(r"\d{4}-\d{2}-\d{2}", rdl) else None
+    if deadline and deadline < today:
+        return None
+    path = [p.strip() for p in (n.get("fullParentPathName") or "").split(".") if p.strip()]
+    nice = lambda t: re.sub(r"\(([A-Za-z]+)\)", lambda m: f"({m.group(1).upper()})", t.title())
+    funder = (nice(path[0]) + (f" / {nice(path[-1])}" if len(path) > 1 else "")) if path else "Federal agency"
+    nid = n.get("noticeId")
+    num = n.get("solicitationNumber")
+    return {
+        "id": f"sam-{nid}", "source": "SAM.gov", "external_id": nid, "number": num,
+        "name": title + (f" ({num})" if num else ""),
+        "funder": funder, "funder_type": "Federal", "area": match[1] if match else "Any ML",
+        "status": "Open" if deadline else "Rolling", "deadline": deadline,
+        "deadline_time": (f"{rdl[11:16]} (UTC offset {rdl[19:]})" if len(rdl) > 16 else None),
+        "award": None,
+        "eligibility": (f'Found on SAM.gov by the keyword "{match[0]}".' if match else
+                        "Research announcement found on SAM.gov. Read its topics to see whether your work fits.")
+                       + " SAM.gov notices can be contracts rather than grants: check the instrument type and who may respond.",
+        "link": n.get("uiLink") if str(n.get("uiLink") or "").startswith("https://") else f"https://sam.gov/opp/{nid}/view",
+        "fit": "Auto", "matched_keyword": match[0] if match else None,
+        "date_status": "confirmed", "first_seen": today, "last_seen": today,
+    }
+
+
+def search_sam(settings, kw_areas, words, today, errors):
+    key = os.environ.get("SAM_API_KEY")
+    if not key:
+        return {}, None
+    start = date.fromisoformat(settings.get("sam_checked_through") or (date.today() - timedelta(days=8)).isoformat())
+    start = max(start - timedelta(days=1), date.today() - timedelta(days=60))
+    window = {"postedFrom": start.strftime("%m/%d/%Y"), "postedTo": date.today().strftime("%m/%d/%Y"), "limit": 1000}
+    found, calls, complete = {}, 0, True
+    for q in sam_queries(settings):
+        offset = 0
+        while calls < SAM_MAX_CALLS:
+            calls += 1
+            try:
+                data = sam_get(dict(window, offset=offset, **q), key)
+            except urllib.error.HTTPError as e:
+                errors.append(f"SAM.gov {e.code}" + (" (daily request limit reached)" if e.code == 429 else ""))
+                return found, None
+            except Exception as e:
+                errors.append(f"SAM.gov: {type(e).__name__}")
+                return found, None
+            rows = data.get("opportunitiesData") or []
+            for n in rows:
+                g = sam_record(n, kw_areas, words, today)
+                if g:
+                    found.setdefault(g["id"], g)
+            offset += 1
+            if len(rows) < 1000 or offset * 1000 >= int(data.get("totalRecords") or 0):
+                break
+        else:
+            complete = False
+        time.sleep(1)
+    print(f"SAM.gov: {calls} requests, {len(found)} matching notices since {window['postedFrom']}")
+    return found, (today if complete else None)
+
+
+# ───────────────────────── Watched pages ─────────────────────────
+# Pages without an API (university internal funding, state RFP portals, company award
+# pages). Each week the job reads the page's text; if new lines appeared since last
+# week, the page is flagged under Needs checking with the new lines. With AI set up,
+# it also reads the new lines and adds any funding calls it finds as grants to confirm.
+WATCH_MAX_CHARS = 60000
+
+
+def page_text(raw, ctype):
+    if "html" not in ctype and not raw.lstrip()[:200].lower().startswith((b"<!doctype", b"<html")):
+        return None
+    t = raw.decode("utf-8", "replace")
+    t = re.sub(r"(?is)<(script|style|noscript|svg|head)\b.*?</\1>", " ", t)
+    t = re.sub(r"(?is)<!--.*?-->", " ", t)
+    t = re.sub(r"(?i)<(br|/p|/div|/li|/tr|/h[1-6]|/td|/th|/a|/section|/article)\b[^>]*>", "\n", t)
+    t = html.unescape(re.sub(r"(?s)<[^>]+>", " ", t))
+    lines = []
+    for line in t.split("\n"):
+        line = re.sub(r"\s+", " ", line).strip()
+        if len(line) >= 4 and line not in lines[-3:]:
+            lines.append(line[:300])
+    return "\n".join(lines)[:WATCH_MAX_CHARS]
+
+
+def fetch_page(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (grant-finder page watch)",
+                                               "Accept": "text/html,application/xhtml+xml,*/*"})
+    with urllib.request.urlopen(req, timeout=45) as r:
+        return r.read(3_000_000), r.headers.get("content-type", "").lower()
+
+
+def new_lines(old_text, new_text):
+    old = set((old_text or "").split("\n"))
+    out = [l for l in new_text.split("\n") if l not in old]
+    return out
+
+
+def ai_calls_from_page(label, url, added, areas):
+    if not ai_configured() or not added:
+        return []
+    prompt = (
+        f"These lines are new this week on the funding page \"{label}\" ({url}).\n"
+        "List each distinct funding opportunity (grant, award, fellowship, RFP, seed fund) they announce for "
+        "university faculty. Ignore news, events, past winners and menus. For each give: name, deadline "
+        "(YYYY-MM-DD or null), award (short text or null), eligibility (one sentence or null), link (full URL "
+        f"if one appears, else null), area (one of: {', '.join(areas)}). "
+        'Reply with JSON only: {"calls": [ ... ]}. If none, reply {"calls": []}.\n\nNEW LINES:\n'
+        + "\n".join(added[:120])[:12000])
+    try:
+        out = _ask_ai(prompt)
+        m = re.search(r"\{.*\}", out, re.S)
+        calls = json.loads(m.group(0)).get("calls", []) if m else []
+    except Exception as e:
+        print(f"  ! AI read of {label} failed: {e}", file=sys.stderr)
+        return []
+    return [c for c in calls if isinstance(c, dict) and (c.get("name") or "").strip()][:10]
+
+
+def check_watch_pages(today, areas, existing_names, errors):
+    try:
+        pages = sb("GET", "watch_pages", {"select": "*", "enabled": "eq.true", "order": "id"})
+    except RuntimeError as e:
+        if "watch_pages" in str(e) or "42P01" in str(e) or "404" in str(e):
+            print("No watch_pages table yet (run migration 006); skipping watched pages.")
+            return 0, 0
+        raise
+    changed = added_grants = 0
+    now = datetime.now(timezone.utc).isoformat()
+    for p in pages:
+        patch = {"checked_at": now}
+        try:
+            raw, ctype = fetch_page(p["url"])
+            text = page_text(raw, ctype)
+            digest = hashlib.sha256((text if text is not None else raw.decode("latin-1")).encode()).hexdigest()
+            patch["check_status"] = "ok"
+            if digest != p.get("content_hash"):
+                patch["content_hash"] = digest
+                patch["last_text"] = text
+                added = new_lines(p.get("last_text"), text) if text is not None else ["(The file changed; open it to see what is new.)"]
+                if p.get("content_hash") and added:   # skip the first visit, which only records the page
+                    changed += 1
+                    patch.update({"changed_at": now, "reviewed": False, "new_lines": added[:15]})
+                    for c in ai_calls_from_page(p["label"], p["url"], added, areas):
+                        name = c["name"].strip()[:250]
+                        if name.lower() in existing_names:
+                            continue
+                        dl = c.get("deadline") if re.match(r"^\d{4}-\d{2}-\d{2}$", str(c.get("deadline") or "")) else None
+                        if dl and dl < today:
+                            continue
+                        link = c.get("link") if str(c.get("link") or "").startswith(("http://", "https://")) else p["url"]
+                        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40]
+                        row = {"id": f"wp-{p['id']}-{slug}-{hashlib.sha1(name.encode()).hexdigest()[:6]}",
+                               "source": "Watched page", "name": name, "funder": p["label"], "funder_type": p.get("funder_type") or "Other",
+                               "area": c.get("area") if c.get("area") in areas else (areas[-1] if areas else None),
+                               "status": "Open" if dl else "Expected", "deadline": dl,
+                               "award": (c.get("award") or None), "link": link, "fit": "Auto", "date_status": "estimated",
+                               "eligibility": f"Found automatically on {p['label']}: confirm the details on the page, then mark it verified. "
+                                              + (c.get("eligibility") or ""),
+                               "first_seen": today, "last_seen": today}
+                        sb("POST", "grants", body=row, prefer="return=minimal,resolution=ignore-duplicates")
+                        existing_names.add(name.lower())
+                        added_grants += 1
+        except urllib.error.HTTPError as e:
+            patch["check_status"] = f"error:{e.code}"
+        except Exception as e:
+            patch["check_status"] = f"error:{type(e).__name__}"
+        if patch.get("check_status", "ok") != "ok":
+            errors.append(f"watched page {p['label']}: {patch['check_status']}")
+        sb("PATCH", "watch_pages", {"id": f"eq.{p['id']}"}, patch, prefer="return=minimal")
+        time.sleep(0.5)
+    return changed, added_grants
 
 
 # ───────────────────────── Main ─────────────────────────
@@ -348,11 +567,19 @@ def main():
                 "deadline": deadline, "award": None,
                 "eligibility": f'Found on Grants.gov by the keyword "{kw}". Check eligibility and scope before applying.',
                 "link": f"https://www.grants.gov/search-results-detail/{h.get('id')}",
-                "fit": "Auto", "matched_keyword": kw,
+                "fit": "Auto", "matched_keyword": kw, "deadline_time": None,
                 "date_status": "estimated" if forecast else "confirmed",
                 "first_seen": today, "last_seen": today,
             }
         time.sleep(0.4)
+
+    kw_areas = [(kw, area) for area, kw in plan]
+    sam_found, sam_through = search_sam(settings, kw_areas, words, today, errors)
+    for gid, g in sam_found.items():
+        found.setdefault(gid, g)
+    if sam_through:
+        sb("POST", "settings", body={"key": "sam_checked_through", "value": sam_through},
+           prefer="resolution=merge-duplicates,return=minimal")
 
     if plan and failed == len(plan):
         sb("PATCH", "runs", {"id": f"eq.{run['id']}"}, {"finished_at": datetime.now(timezone.utc).isoformat(),
@@ -369,7 +596,7 @@ def main():
         old = existing.get(gid)
         if not old:
             continue
-        if old.get("source") not in (None, "Grants.gov"):
+        if old.get("source") not in (None,) + AUTO_SOURCES:
             continue  # never overwrite a hand-picked grant
         keys = ("deadline", "status", "name", "funder", "link", "date_status")
         if old.get("date_status") == "pending" and g["deadline"] == old.get("deadline"):
@@ -385,6 +612,20 @@ def main():
     cutoff = (date.today() - timedelta(days=CLOSE_AFTER_DAYS)).isoformat()
     sb("PATCH", "grants", {"source": "eq.Grants.gov", "last_seen": f"lt.{cutoff}", "status": "neq.Closed"},
        {"status": "Closed"}, prefer="return=minimal")
+    # SAM.gov is searched by posting date, so a notice isn't "unseen" when it drops out:
+    # close it when its response date passes, or after 180 days if it has none.
+    sb("PATCH", "grants", {"source": "eq.SAM.gov", "deadline": f"lt.{today}", "status": "neq.Closed"},
+       {"status": "Closed"}, prefer="return=minimal")
+    sb("PATCH", "grants", {"source": "eq.SAM.gov", "deadline": "is.null", "status": "neq.Closed",
+                           "first_seen": f"lt.{(date.today() - timedelta(days=180)).isoformat()}"},
+       {"status": "Closed"}, prefer="return=minimal")
+
+    try:
+        names = {(g.get("name") or "").lower() for g in existing.values()} | {g["name"].lower() for g in new}
+        pages_changed, page_grants = check_watch_pages(today, [a["name"] for a in areas], names, errors)
+        print(f"Watched pages: {pages_changed} changed, {page_grants} calls added for you to confirm.")
+    except Exception as e:  # never let page checks stop the weekly search
+        errors.append(f"watched pages: {e}")
 
     try:
         bad_links = check_links()
@@ -411,7 +652,7 @@ def main():
     if new and existing and not os.environ.get("DIGEST_TO"):  # skip the very first run, when everything is new
         lines = [f"{len(new)} new grant(s) found this week:\n"]
         for g in sorted(new, key=lambda g: g["deadline"] or "9999"):
-            lines.append(f"- **{g['name']}** — {g['funder']} · {g['area']} · due {g['deadline'] or 'TBA'}\n  {g['link']}")
+            lines.append(f"- **{g['name']}** — {g['funder']} · {g['area']} · due {g['deadline'] or 'TBA'} · {g['source']}\n  {g['link']}")
         with open(NEW_MD, "w") as f:
             f.write("\n".join(lines) + "\n")
     elif os.path.exists(NEW_MD):

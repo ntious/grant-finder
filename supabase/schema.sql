@@ -48,12 +48,12 @@ create table if not exists public.settings (
 -- ───────────────────────── Grants ─────────────────────────
 create table if not exists public.grants (
   id           text primary key,                 -- 'gg-<grants.gov id>' or a hand-picked slug
-  source       text not null default 'curated',  -- 'curated' or 'Grants.gov'
+  source       text not null default 'curated',  -- 'curated', 'Grants.gov', 'SAM.gov', 'Watched page' or 'Imported'
   external_id  text,
   number       text,
   name         text not null,
   funder       text,
-  funder_type  text check (funder_type in ('Federal','Industry','Foundation','International','Other')),
+  funder_type  text check (funder_type in ('Federal','State','University','Industry','Foundation','International','Other')),
   area         text,
   status       text not null default 'Open' check (status in ('Open','Rolling','Expected','Next cycle','Closed')),
   deadline     date,
@@ -143,18 +143,36 @@ create table if not exists public.runs (
   ok            boolean
 );
 
+-- ───────────────────────── Watched pages ─────────────────────────
+-- Funding pages with no API. The weekly job reads each one and flags new lines.
+create table if not exists public.watch_pages (
+  id            bigint generated always as identity primary key,
+  label         text not null,
+  url           text not null unique,
+  funder_type   text,
+  enabled       boolean not null default true,
+  content_hash  text,
+  last_text     text,
+  new_lines     jsonb not null default '[]'::jsonb,
+  reviewed      boolean not null default true,
+  check_status  text,
+  checked_at    timestamptz,
+  changed_at    timestamptz,
+  created_at    timestamptz not null default now()
+);
+
 -- ───────────────────────── Security: row-level security on every table ─────────────────────────
 -- The website signs in with your account and gets access through is_allowed().
 -- The weekly job uses the service role key (kept in GitHub secrets), which bypasses these rules.
 do $$
 declare t text;
 begin
-  foreach t in array array['areas','keywords','settings','grants','grant_history','tracking','runs','allowed_users']
+  foreach t in array array['areas','keywords','settings','grants','grant_history','tracking','runs','allowed_users','watch_pages']
   loop
     execute format('alter table public.%I enable row level security', t);
   end loop;
 
-  foreach t in array array['areas','keywords','settings','grants','tracking']
+  foreach t in array array['areas','keywords','settings','grants','tracking','watch_pages']
   loop
     execute format('drop policy if exists owner_all on public.%I', t);
     execute format('create policy owner_all on public.%I for all to authenticated using (public.is_allowed()) with check (public.is_allowed())', t);
@@ -172,6 +190,6 @@ begin
 end $$;
 
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.areas, public.keywords, public.settings, public.grants, public.tracking to authenticated;
+grant select, insert, update, delete on public.areas, public.keywords, public.settings, public.grants, public.tracking, public.watch_pages to authenticated;
 grant select on public.grant_history, public.runs, public.allowed_users to authenticated;
 revoke all on all tables in schema public from anon;

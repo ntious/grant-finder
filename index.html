@@ -145,6 +145,9 @@
               <option value="">All</option>
               <option value="curated">Hand-picked</option>
               <option value="Grants.gov">Grants.gov search</option>
+              <option value="SAM.gov">SAM.gov search</option>
+              <option value="Watched page">From a watched page</option>
+              <option value="Imported">Imported</option>
             </select>
           </label>
           <label>Sort
@@ -174,7 +177,7 @@
 
       <article class="card">
         <h2>Research areas and keywords</h2>
-        <p class="sub">The Monday search sends each enabled keyword to Grants.gov. Add a new area any time; it's searched from the next run.</p>
+        <p class="sub">The Monday search sends each enabled keyword to Grants.gov (and to SAM.gov, if you've added a SAM.gov key). Add a new area any time; it's searched from the next run.</p>
         <form id="add-area" class="inline-form">
           <input id="new-area" placeholder="New area, e.g. Health informatics" required>
           <button class="btn primary" type="submit">Add area</button>
@@ -217,13 +220,38 @@
       </article>
 
       <article class="card">
+        <h2>Watched pages</h2>
+        <p class="sub">Funding pages with no search API: your university's internal funding, state portals, company award pages. Every Monday the search reads each page, and if new text appears it shows under <b>Needs checking</b>. With university AI set up, it also adds any new calls it finds, marked for you to confirm.</p>
+        <p class="g-caution" id="watch-missing" hidden>Run <code>supabase/migrations/006_more_sources.sql</code> in Supabase to turn on watched pages.</p>
+        <div id="watch-list" class="watch-list"></div>
+        <form id="add-watch" class="grant-form">
+          <label class="field">Name <input id="watch-label" placeholder="e.g. Sony Faculty Innovation Award" required></label>
+          <label class="field">Funder type
+            <select id="watch-type"><option value="">Not set</option><option>University</option><option>State</option><option>Industry</option><option>Foundation</option><option>Federal</option><option>Other</option></select>
+          </label>
+          <label class="field wide">Page address <input id="watch-url" type="url" placeholder="https://" required></label>
+          <div class="row-end wide"><button class="btn" type="submit">Watch this page</button><span class="saved" id="watch-saved"></span></div>
+        </form>
+      </article>
+
+      <article class="card">
+        <h2>Import from SPIN or a spreadsheet</h2>
+        <p class="sub">Export your saved search from SPIN (UC's funding database), or any list of calls, and save it as a CSV file. Columns used if present: Title, Sponsor, Deadline, URL, Amount, Synopsis. Calls already in your list and past deadlines are skipped.</p>
+        <div class="grant-form">
+          <label class="field">CSV file <input id="imp-file" type="file" accept=".csv,.tsv,.txt,text/csv"></label>
+          <label class="field">Area for these calls <select id="imp-area"></select></label>
+        </div>
+        <div class="row-end"><span class="muted" id="imp-msg"></span><button class="btn primary" id="imp-go" type="button" disabled>Import</button></div>
+      </article>
+
+      <article class="card">
         <h2>Add a grant by hand</h2>
         <p class="sub">For calls you hear about elsewhere: industry awards, foundations, internal seed grants.</p>
         <form id="add-grant" class="grant-form">
           <label class="field wide">Name <input name="name" required></label>
           <label class="field">Funder <input name="funder" required></label>
           <label class="field">Funder type
-            <select name="funder_type"><option>Federal</option><option>Industry</option><option>Foundation</option><option>International</option><option>Other</option></select>
+            <select name="funder_type"><option>Federal</option><option>State</option><option>University</option><option>Industry</option><option>Foundation</option><option>International</option><option>Other</option></select>
           </label>
           <label class="field">Area <select name="area" id="add-grant-area"></select></label>
           <label class="field">Status
@@ -249,7 +277,7 @@
       <div class="row-end"><span class="muted" id="who"></span><button class="btn" id="sign-out">Sign out</button></div>
     </section>
   </main>
-  <footer class="wrap foot">Data from Grants.gov and funder websites. Always confirm deadlines with the funder and your sponsored programs office.</footer>
+  <footer class="wrap foot">Data from Grants.gov, SAM.gov and funder websites. Always confirm deadlines with the funder and your sponsored programs office.</footer>
 </div>
 
 <div id="loading" class="loading">Loading…</div>

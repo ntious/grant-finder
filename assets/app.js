@@ -7,6 +7,10 @@
   const STAGES = ['Interested', 'Preparing', 'Submitted', 'Awarded', 'Declined', 'Not for me'];
   const PIPE = ['Interested', 'Preparing', 'Submitted', 'Awarded'];
   const NEW_DAYS = 7;
+  const AUTO = ['Grants.gov', 'SAM.gov'];               // found by the weekly search
+  const isAuto = (g) => AUTO.includes(g.source);
+  const SOURCE_LABEL = { 'Grants.gov': 'Grants.gov', 'SAM.gov': 'SAM.gov', 'Watched page': 'From a watched page', Imported: 'Imported' };
+  const sourceLabel = (g) => SOURCE_LABEL[g.source] || 'Hand-picked';
 
   const S = {
     data: null, grants: [], areaNames: [],
@@ -113,12 +117,13 @@
     return { state: 'none', reason: '' };
   }
   function verifiedOf(g) {
-    if (g.source === 'Grants.gov') return g.last_seen ? { date: g.last_seen, label: 'Seen on Grants.gov' } : null;
+    if (isAuto(g)) return g.last_seen ? { date: g.last_seen, label: 'Seen on ' + g.source } : null;
     return g.verified_at ? { date: g.verified_at, label: 'Verified' } : (g.first_seen ? { date: g.first_seen, label: 'Added' } : null);
   }
   function checksFor(g) {
     const out = [];
     if (g.date_status === 'pending') out.push('Date pending: the deadline is being revised. Check the call.');
+    if (g.source === 'Watched page' && !g.verified_at) out.push('Found automatically on a watched page. Confirm the name, deadline and eligibility, then press "Mark verified today".');
     if (g.unsure.length) { const m = g.unsure[g.unsure.length - 1]; out.push(`${m.label} was due ${fmtD(m.date)}: check whether it was required.`); }
     if (g.steps_note && /mentions/i.test(g.steps_note) && !(g.milestones && g.milestones.length)) out.push(g.steps_note);
     if (g.elig.state === 'check' && g.group !== 'missed') out.push('Eligibility: ' + g.elig.reason);
@@ -126,7 +131,7 @@
     if (ls.startsWith('redirected:')) out.push(`Funder link now redirects to ${ls.slice(11)}. Check that page still describes this call.`);
     else if (ls.startsWith('broken:')) out.push(`Funder link is broken (HTTP ${ls.slice(7)}). Find the call's new page.`);
     const v = g.verified;
-    if (g.source !== 'Grants.gov' && v && (TODAY - parseD(v.date)) / 86400000 > STALE_DAYS && isActive(g)) out.push(`Not verified since ${fmtD(v.date)}. Recheck the funder page.`);
+    if (!isAuto(g) && v && (TODAY - parseD(v.date)) / 86400000 > STALE_DAYS && isActive(g)) out.push(`Not verified since ${fmtD(v.date)}. Recheck the funder page.`);
     if (!g.deadline_time && g.next && g.next.required !== false && g.actionDays != null && g.actionDays <= 30) out.push('Submission time and time zone not recorded. Check the call.');
     return out;
   }
@@ -207,6 +212,20 @@
     if (!next.length) cd.append(el('li', 'chart-empty', 'Nothing actionable right now.'));
 
     const nc = $('needs-check'); nc.replaceChildren();
+    const changedPages = (S.data.watch_pages || []).filter((w) => w.enabled && w.reviewed === false);
+    changedPages.forEach((w) => {
+      const li = el('li', 'nc-page');
+      const a = el(safeLink(w.url) ? 'a' : 'b', 'nc-name', 'Page changed: ' + w.label);
+      if (safeLink(w.url)) { a.href = w.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      li.append(a);
+      li.append(el('div', 'nc-why', `New text since ${w.changed_at ? new Date(w.changed_at).toLocaleDateString() : 'last week'}. Is there a new call?`));
+      const lines = (w.new_lines || []).slice(0, 4);
+      if (lines.length) { const q = el('ul', 'nc-lines'); lines.forEach((l) => q.append(el('li', null, l))); li.append(q); }
+      const b = el('button', 'linkish', 'Reviewed'); b.type = 'button';
+      b.addEventListener('click', async () => { if (await attempt(() => D.updateWatch(w.id, { reviewed: true }))) await refresh(); });
+      li.append(b);
+      nc.append(li);
+    });
     const toCheck = G.filter((g) => g.checks.length && (isActive(g) || g.group === 'missed') && notRuledOut(g))
       .sort((a, b) => (a.actionDays ?? 1e9) - (b.actionDays ?? 1e9)).slice(0, 8);
     toCheck.forEach((g) => {
@@ -217,7 +236,7 @@
       g.checks.forEach((c) => li.append(el('div', 'nc-why', c)));
       nc.append(li);
     });
-    if (!toCheck.length) nc.append(el('li', 'chart-empty', 'Nothing to check.'));
+    if (!toCheck.length && !changedPages.length) nc.append(el('li', 'chart-empty', 'Nothing to check.'));
 
     const pts = G.filter((g) => (g.group === 'open' || g.group === 'rolling') && g.actionDate && g.actionDays >= 0 && notRuledOut(g))
       .map((g) => ({ name: (g.next && !g.next.final ? g.next.label + ': ' : '') + g.name, funder: g.funder, area: g.area || 'Other', date: parseD(g.actionDate), days: g.actionDays }));
@@ -297,7 +316,7 @@
     else if (g.elig.state === 'no') tags.append(el('span', 'pill bad', 'Not eligible'));
     else if (g.elig.state === 'check') tags.append(el('span', 'pill warn', 'Check eligibility'));
     const area = el('span', 'pill'); const dot = el('i', 'swatch'); dot.style.background = colorOf(g.area); area.append(dot, document.createTextNode(g.area || 'Other')); tags.append(area);
-    tags.append(el('span', 'pill', g.source === 'Grants.gov' ? 'Grants.gov' : 'Hand-picked'));
+    tags.append(el('span', 'pill', sourceLabel(g)));
     if (g.ai_score != null) tags.append(el('span', 'pill score', `Fit ${g.ai_score}/10`));
     else if (g.fit && g.fit !== 'Auto') tags.append(el('span', 'pill fit-' + g.fit, `Fit: ${g.fit}`));
     if (g.group === 'watch' || g.group === 'closed') tags.append(el('span', 'pill', g.status));
@@ -346,12 +365,14 @@
     if (g.date_status === 'pending') card.append(el('p', 'g-caution', '⚠ Date pending: the deadline is being revised. Check the funder page before planning around it.'));
     if (!compact && g.eligibility) card.append(el('p', 'g-elig', g.eligibility));
     if (g.verified) {
-      const stale = g.source !== 'Grants.gov' && (TODAY - parseD(g.verified.date)) / 86400000 > STALE_DAYS;
+      const stale = !isAuto(g) && (TODAY - parseD(g.verified.date)) / 86400000 > STALE_DAYS;
       const vp = el('p', 'g-verified' + (stale ? ' stale' : ''), `${g.verified.label} ${fmtD(g.verified.date)}` + (stale ? ' · recheck the funder page' : ''));
       if ((g.link_status || '').startsWith('unverified:')) vp.append(' · link not checkable automatically');
-      if (g.source !== 'Grants.gov' && D.live !== undefined) {
+      if (!isAuto(g) && D.live !== undefined) {
         const vb = el('button', 'linkish', 'Mark verified today'); vb.type = 'button';
-        vb.addEventListener('click', async () => { if (await attempt(() => D.updateGrant(g.id, { verified_at: new Date().toISOString().slice(0, 10) }))) await refresh(); });
+        const patch = { verified_at: new Date().toLocaleDateString('en-CA') };
+        if (g.source === 'Watched page' && g.date_status === 'estimated') patch.date_status = 'confirmed';  // you checked the page
+        vb.addEventListener('click', async () => { if (await attempt(() => D.updateGrant(g.id, patch))) await refresh(); });
         vp.append(' · ', vb);
       }
       const pb = el('button', 'linkish', g.date_status === 'pending' ? 'Date confirmed' : 'Mark date pending'); pb.type = 'button';
@@ -546,6 +567,8 @@
     $('elig').value = st.eligibilities || '';
 
     const sel = $('add-grant-area'); sel.replaceChildren(...S.areaNames.map((a) => new Option(a, a)));
+    $('imp-area').replaceChildren(...S.areaNames.map((a) => new Option(a, a)));
+    renderWatchPages();
 
     const body = $('runs-body'); body.replaceChildren();
     (d.runs || []).slice().reverse().slice(0, 12).forEach((r) => {
@@ -555,6 +578,99 @@
       body.append(tr);
     });
     if (!body.children.length) { const tr = el('tr'); const td = el('td', 'chart-empty', 'No runs yet.'); td.colSpan = 6; tr.append(td); body.append(tr); }
+  }
+
+  // ───────── Watched pages (Settings) ─────────
+  function renderWatchPages() {
+    const box = $('watch-list'); box.replaceChildren();
+    const pages = S.data.watch_pages;
+    $('watch-missing').hidden = pages !== null && pages !== undefined;
+    (pages || []).forEach((w) => {
+      const row = el('div', 'watch-row' + (w.enabled ? '' : ' off'));
+      const a = el(safeLink(w.url) ? 'a' : 'b', 'watch-label', w.label);
+      if (safeLink(w.url)) { a.href = w.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      let st = 'Not checked yet';
+      if (w.check_status && w.check_status.startsWith('error:')) st = `Could not read the page (${w.check_status.slice(6)}). Check it by hand, or remove it.`;
+      else if (w.checked_at) st = `Checked ${new Date(w.checked_at).toLocaleDateString()}` + (w.changed_at ? ` · last changed ${new Date(w.changed_at).toLocaleDateString()}` : '') + (w.reviewed === false ? ' · changed, not reviewed' : '');
+      const info = el('div', 'watch-info'); info.append(a, el('div', 'muted small', st));
+      const tog = el('label', 'check'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = w.enabled;
+      tog.append(cb, document.createTextNode(' Watched'));
+      cb.addEventListener('change', async () => { if (await attempt(() => D.updateWatch(w.id, { enabled: cb.checked }))) await refresh(); });
+      const del = el('button', 'btn small ghost', 'Remove'); del.type = 'button';
+      del.addEventListener('click', async () => {
+        if (!window.confirm(`Stop watching "${w.label}"?`)) return;
+        if (await attempt(() => D.deleteWatch(w.id))) await refresh();
+      });
+      row.append(info, tog, del);
+      box.append(row);
+    });
+    if (pages && !pages.length) box.append(el('p', 'chart-empty', 'No pages yet.'));
+  }
+
+  // ───────── Import from SPIN or a spreadsheet (CSV) ─────────
+  function parseCSV(text) {
+    const rows = []; let row = [], f = '', q = false;
+    text = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c;
+      } else if (c === '"') q = true;
+      else if (c === ',' || c === '\t' && text.indexOf(',') < 0) { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    return rows.filter((r) => r.some((v) => v.trim() !== ''));
+  }
+  const COLS = {
+    name: ['title', 'program title', 'opportunity title', 'program name', 'opportunity', 'name', 'funding opportunity'],
+    funder: ['sponsor', 'sponsor name', 'funder', 'agency', 'organization', 'sponsoring organization', 'funding organization'],
+    deadline: ['deadline', 'due date', 'next deadline', 'application deadline', 'close date', 'closing date', 'deadline date', 'submission deadline'],
+    link: ['url', 'link', 'program url', 'web site', 'website', 'program website', 'web address'],
+    award: ['amount', 'award', 'funding amount', 'max amount', 'award amount', 'upper amount', 'maximum amount', 'amount upper'],
+    eligibility: ['eligibility', 'synopsis', 'description', 'abstract', 'summary', 'notes'],
+  };
+  function toISO(v) {
+    v = (v || '').trim(); if (!v) return null;
+    let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`; }
+    const d = new Date(v);
+    return isNaN(d) ? null : new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
+  }
+  function hashId(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+  const normName = (s) => (s || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+  let pendingImport = [];
+  function readImport(text, area) {
+    const rows = parseCSV(text);
+    if (rows.length < 2) return { error: 'No rows found. Save the file as CSV with a header row.' };
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    Object.entries(COLS).forEach(([k, names]) => { idx[k] = head.findIndex((h) => names.includes(h)); });
+    if (idx.name < 0) return { error: `No title column found. The first row has: ${rows[0].join(', ')}. Rename the title column to "Title".` };
+    const have = new Set(S.grants.map((g) => normName(g.name)));
+    const ids = new Set(S.grants.map((g) => g.id));
+    const today = TODAY.toISOString().slice(0, 10);
+    const out = []; let dup = 0, past = 0;
+    rows.slice(1).forEach((r) => {
+      const get = (k) => (idx[k] >= 0 ? (r[idx[k]] || '').trim() : '');
+      const name = get('name').slice(0, 250); if (!name) return;
+      const funder = get('funder').slice(0, 200) || null;
+      const id = 'imp-' + hashId(normName(name) + '|' + (funder || '').toLowerCase());
+      if (have.has(normName(name)) || ids.has(id)) { dup++; return; }
+      const deadline = toISO(get('deadline'));
+      if (deadline && deadline < today) { past++; return; }
+      const link = get('link');
+      const elig = get('eligibility');
+      have.add(normName(name)); ids.add(id);
+      out.push({ id, name, funder, funder_type: 'Other', area, status: deadline ? 'Open' : 'Rolling', deadline,
+        award: get('award').slice(0, 200) || null, link: /^https?:\/\//i.test(link) ? link : null, fit: null,
+        eligibility: ('Imported from your spreadsheet. ' + (elig ? elig.slice(0, 600) : '')).trim(), date_status: 'confirmed' });
+    });
+    return { rows: out, dup, past, cols: Object.entries(idx).filter(([, i]) => i >= 0).map(([k]) => k) };
   }
 
   // ───────── Shell ─────────
@@ -615,6 +731,35 @@
       const slug = (g.name || 'grant').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
       g.id = `manual-${slug}-${Date.now().toString(36)}`;
       if (await attempt(() => D.addGrant(g), $('grant-saved'))) { e.target.reset(); await refresh(); }
+    });
+    $('add-watch').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const label = $('watch-label').value.trim(), url = $('watch-url').value.trim();
+      if (!label || !/^https?:\/\//i.test(url)) { fail('Give the page a name and a full address starting with https://'); return; }
+      if (await attempt(() => D.addWatch(label, url, $('watch-type').value || null), $('watch-saved'))) { e.target.reset(); await refresh(); }
+    });
+    $('imp-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; pendingImport = [];
+      $('imp-go').disabled = true;
+      if (!file) { $('imp-msg').textContent = ''; return; }
+      if (!/\.(csv|txt|tsv)$/i.test(file.name)) { $('imp-msg').textContent = 'Save the file as CSV first (Excel: File → Save As → CSV).'; return; }
+      const r = readImport(await file.text(), $('imp-area').value);
+      if (r.error) { $('imp-msg').textContent = r.error; return; }
+      pendingImport = r.rows;
+      $('imp-msg').textContent = `${r.rows.length} new grant${r.rows.length === 1 ? '' : 's'} to import` +
+        (r.dup ? ` · ${r.dup} already in your list` : '') + (r.past ? ` · ${r.past} with past deadlines skipped` : '') +
+        ` · columns used: ${r.cols.join(', ')}`;
+      $('imp-go').disabled = !r.rows.length;
+    });
+    $('imp-area').addEventListener('change', () => { pendingImport.forEach((g) => { g.area = $('imp-area').value; }); });
+    $('imp-go').addEventListener('click', async () => {
+      if (!pendingImport.length) return;
+      const n = pendingImport.length;
+      if (await attempt(() => D.addGrants(pendingImport))) {
+        pendingImport = []; $('imp-go').disabled = true; $('imp-file').value = '';
+        $('imp-msg').textContent = `Imported ${n}. They're in Grants (Source: Imported).`;
+        await refresh();
+      }
     });
     $('sign-out').addEventListener('click', async () => { await D.signOut(); location.reload(); });
 

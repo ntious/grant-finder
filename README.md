@@ -1,11 +1,11 @@
 # Grant Finder
 
-A personal dashboard for research grants in applied machine learning (cybersecurity, agriculture, finance, education and any new area you add). Every Monday it searches Grants.gov for new calls that match your keywords, saves them in your own Postgres database, and emails you what's new.
+A personal dashboard for research grants in applied machine learning (cybersecurity, agriculture, finance, education and any new area you add). Every Monday it searches Grants.gov (and SAM.gov, if you add a free key) for new calls that match your keywords, checks the funding pages you watch, saves everything in your own Postgres database, and emails you what's new.
 
 - **Dashboard:** next deadlines, a 12-month deadline timeline, deadlines per month, opportunities by area and funder, your application pipeline, weekly finds, best fits and recent deadline changes.
 - **Grants:** search and filter, mark each grant Interested / Preparing / Submitted / Awarded / Declined / Not for me, keep notes, an internal deadline and collaborators, and add deadlines to your calendar.
 - **Pipeline:** the grants you're working on, by stage.
-- **Settings:** add research areas and keywords, pause or remove them, tune the search filters, add grants by hand, and see the search history.
+- **Settings:** add research areas and keywords, pause or remove them, tune the search filters, watch funding pages, import a SPIN export or spreadsheet, add grants by hand, and see the search history.
 
 Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly search) and Supabase (Postgres database).
 
@@ -22,6 +22,7 @@ Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly se
 ```
 
 - The search is plain code, not AI: it sends each enabled keyword to the official Grants.gov search API (free, no key), keeps calls open to universities, and drops expired ones and titles without any of your filter words.
+- See **Where grants come from** below for SAM.gov, watched pages and imports.
 - A grant is stored once, by its Grants.gov ID. Next week the job only adds IDs it hasn't seen, so nothing is duplicated. If a deadline or status changes, the database records the old and new value in `grant_history`.
 - Optional AI fit scoring: add an Anthropic API key and the job asks Claude to score each new grant 0–10 against your research profile, with a one-line reason. It costs cents a month; leave the key out to skip it.
 
@@ -31,7 +32,7 @@ Everything runs on free plans: GitHub Pages (website), GitHub Actions (weekly se
 1. Sign up at https://supabase.com and create a new project (Free plan). Save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste the contents of `supabase/schema.sql`, and press **Run**.
 3. Open `supabase/seed.sql`, replace `YOUR-EMAIL@your-university.edu` with the email you'll sign in with, paste it into a new query, and **Run**. This loads 5 research areas, 21 keywords, search settings and 19 hand-picked grants, with their application steps. **Don't commit the edited file**: the repository is public.
-4. Run the files in `supabase/migrations/` the same way, in number order: `002_application_steps.sql`, `003_readiness.sql`, `004_step_completion.sql`, `005_link_checks.sql`.
+4. Run the files in `supabase/migrations/` the same way, in number order: `002_application_steps.sql`, `003_readiness.sql`, `004_step_completion.sql`, `005_link_checks.sql`, `006_more_sources.sql`.
 
 ### 2. Create your login
 1. **Authentication → Users → Add user → Create new user**: same email as in step 1.3, a strong password, and tick **Auto Confirm User**.
@@ -114,6 +115,22 @@ Many calls have a step before the final deadline: a letter of intent, a prelimin
 
 **Updating an existing database:** run each file in `supabase/migrations/` once, in number order (002, 003, 004, 005), in Supabase's SQL Editor. Run each one only once. It adds the steps columns and fixes four hand-picked grants (DARPA YFA, NSF Expeditions, NSF TechAccess, NSF CISE Core → Future CoRe). New installs run it right after `seed.sql`.
 
+## Where grants come from
+Grants.gov lists federal grants only. Four other sources fill the gaps:
+
+| Source | What it finds | How it works | Setup |
+|---|---|---|---|
+| **Grants.gov** | Federal grants (NSF, NIH, USDA, ED, DoD grants) | Your keywords, every Monday | None |
+| **SAM.gov** | Defense and Homeland Security research announcements (BAAs) posted only on SAM.gov | Four broad requests a week (BAAs, research announcements, two research NAICS codes), filtered by your keywords | Free key: sign in at SAM.gov → Account Details → Public API Key. Add it as the GitHub secret `SAM_API_KEY`. |
+| **Watched pages** | University internal funding, state portals (Ohio's higher-education RFPs), company award pages | The job reads each page weekly. New text puts the page under **Needs checking**. With AI set up, new calls are added as grants marked *From a watched page*, to confirm | Settings → Watched pages. Five are added by migration 006. |
+| **Import** | SPIN (UC's funding database), or any list of calls | Settings → Import: CSV with Title, Sponsor, Deadline, URL, Amount, Synopsis columns. Duplicates and past deadlines are skipped | Export from SPIN or Excel as CSV |
+| **By hand** | Anything else | Settings → Add a grant by hand | None |
+
+Notes:
+- A personal SAM.gov key without a SAM.gov role allows about 10 requests a day; the weekly job uses 4. Don't run the workflow by hand more than once or twice on the same day. SAM.gov notices can be contracts rather than grants, so each one says to check the instrument type.
+- A watched page that blocks automated reading shows "Could not read the page" in Settings. Check those by hand, or remove them.
+- A grant found on a watched page stays out of **Actionable now** until you open it, confirm the details and press *Mark verified today*.
+
 ## Day to day
 - **New research area:** Settings → "Add area", then add keywords under it. The next Monday search includes it. Click a keyword to pause it; × removes it.
 - **Too much noise?** Settings → Search filters: a Grants.gov result is kept only if its title contains one of those words. Remove broad words like `data` to tighten it.
@@ -127,6 +144,7 @@ Many calls have a step before the final deadline: a letter of intent, a prelimin
 | GitHub Pages | Free for public repos | 1 small site |
 | Supabase Free | 500 MB database, 2 projects | well under 5 MB |
 | Grants.gov API | Free, no key | ~20 searches a week |
+| SAM.gov API (optional) | Free key, ~10 requests a day | 4 requests a week |
 | Claude API (optional) | Paid per use | a few cents a month |
 
 Supabase pauses free projects after about a week without activity. The Monday search and the Thursday **Keep database awake** workflow prevent that. If it ever pauses, nothing is lost: press Restore in the Supabase dashboard.
@@ -137,24 +155,6 @@ Leave `assets/config.js` empty and run, from this folder:
 python -m http.server 8000
 ```
 Open http://localhost:8000 to see the app in demo mode with sample data (names starting "Sample:" are invented). Changes aren't saved in demo mode.
-
-## Use this for your own grants
-Grant Finder is free to reuse under the MIT license. To run your own copy:
-
-1. **Get a copy:** on GitHub press **Fork** (or **Use this template**, if shown). Your copy is independent: it can't see this project's database, secrets or pipeline, and this project can't see yours.
-2. **Point it at your own database:** create your own free Supabase project and follow "Set it up" above, then replace the URL and key in `assets/config.js` with yours. Until you do, the site runs in demo mode with sample data.
-3. **Make it yours:** change the research areas and keywords in the app's Settings page (or in `supabase/seed.sql` before the first run), fill in Settings → Eligibility, and edit the hand-picked grants.
-4. **Turn on the weekly job:** in your copy go to **Actions** and enable workflows (GitHub turns scheduled workflows off in forks), add your own secrets, and set **Settings → Pages → Source** to GitHub Actions.
-
-Never commit your email address, a secret key or exported data, especially if your copy is public.
-
-## How to cite
-If Grant Finder helps your work, please cite it. GitHub shows a **Cite this repository** button (top right of the repository page) with APA and BibTeX, generated from `CITATION.cff`. For example:
-
-> Isaac K. Nti (2026). *Grant Finder: a readiness-first dashboard for research grant opportunities* (Version 1.0.0) [Computer software]. https://github.com/ntious/grant-finder
-
-## License
-MIT: see `LICENSE`. Bundled libraries keep their own licenses: d3 (ISC, `assets/vendor/d3.LICENSE`) and supabase-js (MIT, `assets/vendor/supabase.LICENSE`). Grant information comes from Grants.gov and funder websites; always confirm details with the funder.
 
 ## Files
 | Path | What it is |
@@ -171,7 +171,6 @@ MIT: see `LICENSE`. Bundled libraries keep their own licenses: d3 (ISC, `assets/
 | `supabase/migrations/` | Updates for an existing database, run in number order |
 | `.github/workflows/` (starts in `setup/workflows/`) | Weekly search, keep-awake ping, site publishing |
 | `demo/demo-data.json` | Sample data for demo mode |
-| `LICENSE`, `CITATION.cff` | MIT license and citation details |
 
 ## What's public and what's private
 This repository is public so others can reuse the code. Your personal workspace is not in it.

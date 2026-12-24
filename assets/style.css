@@ -226,3 +226,15 @@ main { padding-top: 18px; padding-bottom: 28px; }
 .g-steps .step.done .step-label { color: var(--ok); }
 .g-steps .step.done .step-tag { color: var(--ok); }
 .step-done { font-size: .78rem; white-space: nowrap; }
+
+/* Watched pages */
+.nc-page { border-left: 3px solid var(--warn); padding-left: 8px; }
+.nc-lines { margin: 4px 0 4px 16px; padding: 0; font-size: .78rem; color: var(--muted); }
+.nc-lines li { margin: 1px 0; overflow-wrap: anywhere; }
+.watch-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+.watch-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; flex-wrap: wrap; }
+.watch-row.off { opacity: .6; }
+.watch-info { flex: 1 1 240px; min-width: 0; }
+.watch-label { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.small { font-size: .8rem; }
+#imp-msg { flex: 1; font-size: .85rem; }

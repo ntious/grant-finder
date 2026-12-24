@@ -51,7 +51,7 @@ window.GFData = (() => {
 
   async function loadAll() {
     if (!live) return JSON.parse(JSON.stringify(demo));
-    const [grants, tracking, history, runs, areas, keywords, settingsRows] = await Promise.all([
+    const [grants, tracking, history, runs, areas, keywords, settingsRows, watchPages] = await Promise.all([
       fetchAll('grants'),
       unwrap(sb.from('tracking').select('*')),
       unwrap(sb.from('grant_history').select('*').order('changed_at', { ascending: false }).limit(300)),
@@ -59,10 +59,13 @@ window.GFData = (() => {
       unwrap(sb.from('areas').select('*').order('sort_order').order('name')),
       unwrap(sb.from('keywords').select('*').order('phrase')),
       unwrap(sb.from('settings').select('key,value')),
+      // Before migration 006 there is no watch_pages table: show none rather than failing.
+      sb.from('watch_pages').select('id,label,url,funder_type,enabled,new_lines,reviewed,check_status,checked_at,changed_at').order('id')
+        .then(({ data, error }) => (error ? null : data)),
     ]);
     const settings = {};
     settingsRows.forEach((r) => { settings[r.key] = r.value; });
-    return { grants, tracking, history, runs: runs.reverse(), areas, keywords, settings };
+    return { grants, tracking, history, runs: runs.reverse(), areas, keywords, settings, watch_pages: watchPages };
   }
 
   // ── Writes. In demo mode they change the in-memory copy only. ──
@@ -121,14 +124,43 @@ window.GFData = (() => {
     await unwrap(sb.from('grants').update(patch).eq('id', id));
   }
   async function addGrant(g) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toLocaleDateString('en-CA');
     const row = Object.assign({ source: 'curated', first_seen: today, last_seen: today }, g);
     if (!live) { demo.grants.push(Object.assign({ ai_score: null, ai_reason: null }, row)); return; }
     await unwrap(sb.from('grants').insert(row));
   }
 
+  // Grants from a spreadsheet: rows whose id already exists are skipped.
+  async function addGrants(rows) {
+    const today = new Date().toLocaleDateString('en-CA');
+    const full = rows.map((g) => Object.assign({ source: 'Imported', first_seen: today, last_seen: today }, g));
+    if (!live) {
+      const have = new Set(demo.grants.map((g) => g.id));
+      full.filter((g) => !have.has(g.id)).forEach((g) => demo.grants.push(Object.assign({ ai_score: null, ai_reason: null, milestones: [] }, g)));
+      return;
+    }
+    for (let i = 0; i < full.length; i += 200) {
+      await unwrap(sb.from('grants').upsert(full.slice(i, i + 200), { onConflict: 'id', ignoreDuplicates: true }));
+    }
+  }
+
+  // Watched pages
+  async function addWatch(label, url, funderType) {
+    if (!live) { (demo.watch_pages = demo.watch_pages || []).push({ id: nextId++, label, url, funder_type: funderType, enabled: true, new_lines: [], reviewed: true, check_status: null, checked_at: null, changed_at: null }); return; }
+    await unwrap(sb.from('watch_pages').insert({ label, url, funder_type: funderType || null }));
+  }
+  async function updateWatch(id, patch) {
+    if (!live) { Object.assign(demo.watch_pages.find((w) => w.id === id), patch); return; }
+    await unwrap(sb.from('watch_pages').update(patch).eq('id', id));
+  }
+  async function deleteWatch(id) {
+    if (!live) { demo.watch_pages = demo.watch_pages.filter((w) => w.id !== id); return; }
+    await unwrap(sb.from('watch_pages').delete().eq('id', id));
+  }
+
   return {
     get live() { return live; },
+    addGrants, addWatch, updateWatch, deleteWatch,
     init, signIn, signOut, currentEmail, isAllowed, loadAll,
     saveTracking, removeTracking, addArea, updateArea, deleteArea,
     addKeyword, updateKeyword, deleteKeyword, saveSetting, addGrant, updateGrant,
