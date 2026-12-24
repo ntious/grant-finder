@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Search Grants.gov and update the database
+      - name: Search Grants.gov, SAM.gov and watched pages
         env:
           # Optional AI fit scoring. Your university's OpenAI-compatible API:
           AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
@@ -36,6 +36,8 @@ jobs:
           # ...or Anthropic's API instead:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          # Optional SAM.gov search (free key from SAM.gov → Account Details → Public API Key):
+          SAM_API_KEY: ${{ secrets.SAM_API_KEY }}
         run: python scripts/weekly_search.py
 
       - name: Email the weekly digest
